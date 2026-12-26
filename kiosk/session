@@ -1,0 +1,14 @@
+#!/bin/sh
+set -eu
+# Xorg owns the console VT. Only the unprivileged kiosk account runs the browser.
+runtime=/run/kiosk-user
+install -d -o kiosk -g kiosk -m 0700 "$runtime"
+install -d -o root -g kiosk -m 0750 /run/kiosk-xauth
+export XAUTHORITY=/run/kiosk-xauth/Xauthority
+touch "$XAUTHORITY"
+chmod 0600 "$XAUTHORITY"
+xauth -f "$XAUTHORITY" add :0 . "$(mcookie)"
+chown root:kiosk "$XAUTHORITY"
+chmod 0640 "$XAUTHORITY"
+exec xinit /opt/kiosk/client -- /usr/lib/xorg/Xorg :0 vt7 \
+    -nolisten tcp -auth "$XAUTHORITY" -nocursor -s 0 -dpms

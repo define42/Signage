@@ -1,0 +1,16 @@
+**
+!Dockerfile
+!web/
+web/*
+!web/nginx.conf
+!examples/
+examples/*
+!examples/screen/
+examples/screen/*
+!examples/screen/test.css
+!examples/screen/1/
+examples/screen/1/*
+!examples/screen/1/index.html
+!examples/screen/2/
+examples/screen/2/*
+!examples/screen/2/index.html

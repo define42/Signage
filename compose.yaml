@@ -1,0 +1,12 @@
+services:
+  web:
+    build: .
+    ports:
+      - "${SIGNAGE_HTTP_PORT:-80}:8080"
+    volumes:
+      - ./boot:/srv/boot:ro
+      - ${SIGNAGE_CONTENT_DIR:-./examples}:/usr/share/nginx/html:ro
+    read_only: true
+    tmpfs:
+      - /tmp
+    restart: unless-stopped

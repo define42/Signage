@@ -1,0 +1,21 @@
+[Unit]
+Description=Dual HDMI browser kiosk
+After=systemd-user-sessions.service systemd-udev-trigger.service network.target
+Wants=network.target
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+ExecStart=/opt/kiosk/session
+WorkingDirectory=/home/kiosk
+Restart=always
+RestartSec=5
+StandardInput=tty
+TTYPath=/dev/tty7
+TTYReset=yes
+TTYVHangup=yes
+TTYVTDisallocate=yes
+TimeoutStopSec=15
+
+[Install]
+WantedBy=multi-user.target

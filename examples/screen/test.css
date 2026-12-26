@@ -1,0 +1,23 @@
+* { box-sizing: border-box }
+body {
+  margin: 0;
+  background: #10191e;
+  color: #a0eedf;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  height: 100dvh;
+  font: 500 2vw/1.1 'Liberation Sans', sans-serif;
+  padding: 5vh 5vw;
+  border: .45vmin solid;
+}
+.display-2 { background: #211734; color: #ffd374 }
+header, footer, main { display: flex; align-items: center; justify-content: space-between }
+header { padding-bottom: 3vh; border-bottom: 1px solid }
+footer { padding-top: 3vh; border-top: 1px solid; font-family: monospace }
+h1 { margin: 0 0 0 -.5vw; font-size: 13vw; letter-spacing: -.048em; font-weight: 700 }
+p { text-transform: uppercase; margin: 0 0 1vmin; font-size: 1.4vw; letter-spacing: .2em }
+.target {
+  width: 26vmin; aspect-ratio: 1; border-radius: 50%;
+  background: repeating-radial-gradient(circle, currentColor 0 1.5vmin, transparent 1.5vmin 3vmin);
+}
+.display-2 .target { border-radius: 0; background: repeating-linear-gradient(45deg, currentColor 0 1.5vmin, transparent 1.5vmin 3vmin) }

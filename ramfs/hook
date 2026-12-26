@@ -1,0 +1,14 @@
+#!/bin/sh
+# Runs at mkinitramfs time, never on a running kiosk.
+set -e
+case "${1:-}" in prereqs) exit 0 ;; esac
+# shellcheck disable=SC1091
+. /usr/share/initramfs-tools/hook-functions
+manual_add_modules squashfs overlay loop
+copy_exec /usr/bin/curl
+copy_exec /usr/bin/sha256sum /usr/bin/kiosk-sha256sum
+install -m 0644 /etc/ssl/certs/ca-certificates.crt "$DESTDIR/etc/kiosk-ca.pem"
+install -m 0644 "${KIOSK_ROOT_INFO:?missing root image metadata}" "$DESTDIR/etc/kiosk-root"
+date +%s >"$DESTDIR/etc/kiosk-build-time"
+test -x "$DESTDIR/bin/ipconfig"
+test -x "$DESTDIR/bin/busybox"

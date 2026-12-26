@@ -1,0 +1,44 @@
+#!/bin/sh
+# shellcheck shell=dash disable=SC2034,SC2154
+# Sourced by Debian initramfs-tools when boot=kiosk.
+mount_top() { :; }
+mount_premount() { :; }
+mount_bottom() { :; }
+
+mountroot() {
+    local base url expected size minimum
+    base=/run/kiosk
+    {
+        read -r url && read -r expected && read -r size
+    } </etc/kiosk-root || panic "Missing kiosk root metadata"
+    minimum=$(cat /etc/kiosk-build-time)
+    # A clock reset to the Unix epoch breaks TLS. A battery-backed RTC is
+    # still recommended to keep up with server certificate renewals.
+    if [ "$(date +%s)" -lt "$minimum" ]; then
+        busybox date -s "@$minimum" >/dev/null || panic "Cannot set clock"
+    fi
+    DEVICE=eth0
+    IP=dhcp
+    configure_networking
+    IP=
+    test -s /run/net-eth0.conf || panic "No Ethernet DHCP lease"
+    modprobe loop || test -e /dev/loop-control || panic "Missing loop device"
+    modprobe squashfs || panic "Missing squashfs"
+    modprobe overlay || panic "Missing overlayfs"
+
+    # /run itself is size-limited. initramfs-tools moves the whole tree
+    # into the new root, including these backing mounts.
+    mkdir -p "$base"
+    mount -t tmpfs -o size=60%,mode=0700 tmpfs "$base" || panic "RAM disk failed"
+    mkdir "$base/lower" "$base/upper" "$base/work" || panic "Cannot prepare overlay"
+    echo "Downloading kiosk system..."
+    curl -4 -fsS --proto '=https,http' --connect-timeout 12 --max-time 600 \
+        --cacert /etc/kiosk-ca.pem --retry 4 --retry-all-errors --retry-delay 4 \
+        --max-filesize "$size" -o "$base/root.sq" "$url" || panic "Kiosk download failed"
+    printf '%s  %s\n' "$expected" "$base/root.sq" | kiosk-sha256sum -c - \
+        || panic "Wrong kiosk image checksum"
+    busybox mount -t squashfs -o ro,loop "$base/root.sq" "$base/lower" \
+        || panic "Cannot mount kiosk image"
+    mount -t overlay -o "lowerdir=$base/lower,upperdir=$base/upper,workdir=$base/work" \
+        overlay "${rootmnt}" || panic "Cannot mount kiosk overlay"
+}

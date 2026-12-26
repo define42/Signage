@@ -1,0 +1,15 @@
+.env
+.env.*
+!.env.example
+private/
+release-*/
+boot/*
+!boot/.gitkeep
+*.pem
+*.key
+*.der
+*.squashfs
+*.img
+*.sig
+*.bin
+__pycache__/
