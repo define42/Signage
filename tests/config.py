@@ -26,17 +26,28 @@ class ConfigTest(unittest.TestCase):
         return result.stdout.splitlines()
 
     def test_defaults(self):
-        self.assertEqual(self.load((ROOT / ".env.example").read_text()), [
-            "http://signage.example.org/pi5", "signage.example.org", "80",
-            "http://signage.example.org/screen/1/", "http://signage.example.org/screen/2/",
-            "HDMI-1", "HDMI-2", "Etc/UTC"])
+        sample = (ROOT / ".env.example").read_text()
+        self.assertIn("SIGNAGE_HTTP_PORT=8080", sample.splitlines())
+        for config in (sample, "SIGNAGE_ORIGIN=http://signage.example.org"):
+            with self.subTest(config=config):
+                self.assertEqual(self.load(config), [
+                    "http://signage.example.org:8080/pi5", "signage.example.org", "8080",
+                    "http://signage.example.org:8080/screen/1/",
+                    "http://signage.example.org:8080/screen/2/",
+                    "HDMI-1", "HDMI-2", "Etc/UTC"])
+
+    def test_explicit_port_80(self):
+        values = self.load("SIGNAGE_ORIGIN=http://192.0.2.1\nSIGNAGE_HTTP_PORT=80")
+        self.assertEqual(values[:5], [
+            "http://192.0.2.1/pi5", "192.0.2.1", "80",
+            "http://192.0.2.1/screen/1/", "http://192.0.2.1/screen/2/"])
 
     def test_port_and_page(self):
-        values = self.load("SIGNAGE_ORIGIN=http://192.0.2.1/\r\nSIGNAGE_HTTP_PORT=8080\r\n"
+        values = self.load("SIGNAGE_ORIGIN=http://192.0.2.1/\r\nSIGNAGE_HTTP_PORT=9090\r\n"
                            "SIGNAGE_PAGE_1=/dash/?v=2&screen=1")
-        self.assertEqual(values[0], "http://192.0.2.1:8080/pi5")
-        self.assertEqual(values[2], "8080")
-        self.assertEqual(values[3], "http://192.0.2.1:8080/dash/?v=2&screen=1")
+        self.assertEqual(values[0], "http://192.0.2.1:9090/pi5")
+        self.assertEqual(values[2], "9090")
+        self.assertEqual(values[3], "http://192.0.2.1:9090/dash/?v=2&screen=1")
 
     def test_tls_and_environment_override(self):
         values = self.load("SIGNAGE_ORIGIN=http://192.0.2.1\nSIGNAGE_HTTP_PORT=8080",

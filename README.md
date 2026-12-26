@@ -36,19 +36,19 @@ cd Signage
 cp .env.example .env
 ```
 
-Set `SIGNAGE_ORIGIN` in `.env` to an address the Pi can reach, such as `http://192.168.1.50`. Keep the port in `SIGNAGE_HTTP_PORT`. Start the service and check the default HTTP endpoints.
+Set `SIGNAGE_ORIGIN` in `.env` to an address the Pi can reach, such as `http://192.168.1.50`. Set `SIGNAGE_HTTP_PORT=8080` on both the server and the Pi build machine. Existing `.env` files override the default. Start the service and check the default HTTP endpoints.
 
 ```sh
 docker compose up -d --build --wait
 docker compose ps
-curl -fsS http://localhost/healthz
-curl -I http://localhost/screen/1/
-curl -I http://localhost/screen/2/
+curl -fsS http://localhost:8080/healthz
+curl -I http://localhost:8080/screen/1/
+curl -I http://localhost:8080/screen/2/
 ```
 
 The built-in pages work immediately. The boot files become available after you [build and publish the Pi image](docs/pi-setup.md). The health check covers HTTP server availability only. The Pi setup includes a separate byte-for-byte release check.
 
-The container runs as unprivileged UID 65532 and listens on port 8080. Compose publishes it on port 80 by default, mounts both content directories read-only and restarts the server unless you stop it. With another host port, include it in the local test URLs. Run `docker compose down` to stop the service.
+The container runs as unprivileged UID 65532 and listens on port 8080. Compose publishes it on host port 8080 by default, mounts both content directories read-only and restarts the server unless you stop it. With another host port, include it in the local test URLs. Run `docker compose down` to stop the service.
 
 ## Configuration
 
@@ -57,7 +57,7 @@ Use literal, unquoted `NAME=value` lines in `.env`. Copy the same settings to th
 | Variable | Purpose |
 | --- | --- |
 | `SIGNAGE_ORIGIN` | Required by the Pi tools. Use `http://` or `https://` and a DNS name or IPv4 address, with no path or port. |
-| `SIGNAGE_HTTP_PORT` | Published port of the HTTP container. Defaults to 80. For plain HTTP the Pi uses this port too. |
+| `SIGNAGE_HTTP_PORT` | Published port of the HTTP container. Defaults to 8080. For plain HTTP the Pi uses this port too. |
 | `SIGNAGE_CONTENT_DIR` | Host directory for optional static page overrides. Defaults to the empty `./examples` directory. |
 | `SIGNAGE_PAGE_1`, `SIGNAGE_PAGE_2` | Paths under the same origin. Defaults are `/screen/1/` and `/screen/2/`. |
 | `SIGNAGE_OUTPUT_1`, `SIGNAGE_OUTPUT_2` | X11 output names. Defaults are `HDMI-1` and `HDMI-2`. |

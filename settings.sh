@@ -25,7 +25,7 @@ origin=${origin,,}
     config_error 'SIGNAGE_ORIGIN needs a scheme and a DNS name or IPv4 address, without a port or path.'
 BOOT_SCHEME=${BASH_REMATCH[1]}
 BOOT_HOST=${BASH_REMATCH[2]}
-http_port=${SIGNAGE_HTTP_PORT:-80}
+http_port=${SIGNAGE_HTTP_PORT:-8080}
 [[ $http_port =~ ^[1-9][0-9]{0,4}$ && $http_port -le 65535 ]] ||
     config_error 'SIGNAGE_HTTP_PORT must be 1 through 65535.'
 BOOT_PORT=$http_port
