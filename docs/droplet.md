@@ -15,24 +15,22 @@ Use a current Linux installation with Docker Engine and the Docker Compose v2 pl
 
 Allow inbound TCP 80 and 443 in the cloud firewall. Keep port 80 publicly reachable for certificate issuance and renewal. Limit SSH to your administrative network. For a new hostname, point the DNS A record directly at the Droplet. For an existing hostname, wait until step 3 to move DNS. Remove stale AAAA records or configure IPv6 correctly.
 
-For an existing `droplet` checkout, run `git pull --ff-only`, keep your `.env` and compare it with the [template](../deploy/droplet.env.example). Use the following commands only for a new installation.
+For an existing checkout, run `git fetch origin`, `git switch main` and `git pull --ff-only`. Keep your `.env` and compare it with the [template](../deploy/droplet.env.example). Use the following commands only for a new installation.
 
 ```sh
-git clone --branch droplet https://github.com/define42/Signage.git
+git clone --branch main https://github.com/define42/Signage.git
 cd Signage
 cp deploy/droplet.env.example .env
 nano .env
 ```
 
-Replace both occurrences of the hostname below. Use these same three settings on the temporary Pi setup cards. The Pi 4 firmware uses HTTP on port 80. The Pi 5 uses HTTPS on port 443.
+Set the same origin on the Droplet and both Pi setup cards. The Pi 4 firmware automatically uses that host on HTTP port 80. The Pi 5 uses HTTPS on port 443.
 
 ```dotenv
 SIGNAGE_ORIGIN=https://signage.example.org
-SIGNAGE_PI4_BOOT_HOST=signage.example.org
-SIGNAGE_HTTP_PORT=80
 ```
 
-Use an HTTPS origin without a path, credentials or port number. Set any [custom page paths, HDMI outputs, time zone and NTP server](../README.md#configuration) before building.
+Use an HTTPS origin without a path, credentials or port number. If you previously set `SIGNAGE_PI4_BOOT_HOST` to this same host and `SIGNAGE_HTTP_PORT=80`, you can remove both lines without changing the EEPROM. Set any [custom page paths, HDMI outputs, time zone and NTP server](../README.md#configuration) before building.
 
 The server accepts the [Let's Encrypt Subscriber Agreement](https://letsencrypt.org/repository/) automatically when registering an account. Review the terms before starting it. To supply an optional account email, set `SIGNAGE_ACME_EMAIL` in the Droplet's `.env`.
 

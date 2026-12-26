@@ -62,9 +62,7 @@ for page in "$PAGE_1" "$PAGE_2"; do
     echo "Checking $page"
     curl -4 -fsSL --max-time 20 --proto-redir '=https,http' -o /dev/null "$page"
 done
-if [[ $PI_MODEL == 4 && $FIRMWARE_BASE == https://* ]]; then
-    echo 'Only the HTTPS origin was checked. Set SIGNAGE_PI4_BOOT_HOST and recheck the HTTP boot host before provisioning a Pi 4.' >&2
-elif [[ $FIRMWARE_BASE == https://* ]]; then
+if [[ $FIRMWARE_BASE == https://* ]]; then
     # Debian 13 provides Python 3.13, which exposes the validated chain.
     /usr/bin/python3 - "$BOOT_BASE" <<'PY'
 import pathlib, socket, ssl, sys

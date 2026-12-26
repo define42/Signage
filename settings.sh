@@ -59,19 +59,23 @@ fi
 BOOT_PATH=pi$PI_MODEL
 BOOT_BASE="$origin/$BOOT_PATH"
 
-# Pi 4 firmware cannot use a custom HTTPS trust root. An HTTP server
-# can supply the signed boot files while the OS and pages stay at the origin.
+# Pi 4 fetches only the signed firmware pair over HTTP. Keep the OS and
+# screen URLs on the configured origin, even when using a LAN relay.
 FIRMWARE_BASE=$BOOT_BASE
 FIRMWARE_HOST=$BOOT_HOST
 FIRMWARE_PORT=$BOOT_PORT
 label='[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?'
-if [[ $PI_MODEL == 4 && -n ${SIGNAGE_PI4_BOOT_HOST:-} ]]; then
-    FIRMWARE_HOST=${SIGNAGE_PI4_BOOT_HOST,,}
-    [[ ${#FIRMWARE_HOST} -le 253 && $FIRMWARE_HOST =~ ^$label(\.$label)*$ ]] ||
-        config_error 'SIGNAGE_PI4_BOOT_HOST must be a hostname or IPv4 address without a scheme, port or path.'
+if [[ $PI_MODEL == 4 ]]; then
     FIRMWARE_PORT=$http_port
+    if [[ -n ${SIGNAGE_PI4_BOOT_HOST:-} ]]; then
+        FIRMWARE_HOST=${SIGNAGE_PI4_BOOT_HOST,,}
+        [[ ${#FIRMWARE_HOST} -le 253 && $FIRMWARE_HOST =~ ^$label(\.$label)*$ ]] ||
+            config_error 'SIGNAGE_PI4_BOOT_HOST must be a hostname or IPv4 address without a scheme, port or path.'
+    elif [[ $BOOT_SCHEME == https ]]; then
+        FIRMWARE_PORT=${SIGNAGE_HTTP_PORT:-80}
+    fi
     FIRMWARE_BASE="http://$FIRMWARE_HOST"
-    if [[ $http_port != 80 ]]; then FIRMWARE_BASE+=":$http_port"; fi
+    if [[ $FIRMWARE_PORT != 80 ]]; then FIRMWARE_BASE+=":$FIRMWARE_PORT"; fi
     FIRMWARE_BASE+="/$BOOT_PATH"
 fi
 

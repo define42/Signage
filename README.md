@@ -36,7 +36,7 @@ Use this separate setup for local testing, serving prebuilt releases or running 
 On a host with Docker and Docker Compose v2, clone the repository and create your local configuration.
 
 ```sh
-git clone --branch droplet https://github.com/define42/Signage.git
+git clone --branch main https://github.com/define42/Signage.git
 cd Signage
 cp .env.example .env
 ```
@@ -63,14 +63,14 @@ Use literal, unquoted `NAME=value` lines in `.env`. Copy the shared settings to 
 | --- | --- |
 | `SIGNAGE_ORIGIN` | Required by the Pi tools. Use `http://` or `https://` and a DNS name or IPv4 address, with no path or port. |
 | `SIGNAGE_ACME_EMAIL` | Optional contact email for the Let's Encrypt account. |
-| `SIGNAGE_HTTP_PORT` | HTTP port for Pi firmware. The Droplet template sets 80. The local Compose server defaults to 8080. |
+| `SIGNAGE_HTTP_PORT` | Optional HTTP port for Pi firmware. Defaults to 80 for a Pi 4 using the HTTPS origin’s hostname and 8080 for a LAN server or relay. |
 | `SIGNAGE_CONTENT_DIR` | Host directory for optional static page overrides. Defaults to the empty `./examples` directory. |
 | `SIGNAGE_PAGE_1`, `SIGNAGE_PAGE_2` | Paths under the same origin. Defaults are `/screen/1/` and `/screen/2/`. |
 | `SIGNAGE_OUTPUT_1`, `SIGNAGE_OUTPUT_2` | X11 output names. Defaults are `HDMI-1` and `HDMI-2`. |
 | `SIGNAGE_TIMEZONE` | Time zone of the kiosk OS, default `Etc/UTC`. |
 | `SIGNAGE_NTP_SERVER` | Hostname or IPv4 address for [early boot time synchronization](docs/pi-setup.md#clock-synchronization). Defaults to `time.cloudflare.com` on UDP port 123. |
 | `SIGNAGE_PI_MODEL` | Optional `4` or `5` for off-board release checks. Defaults to the detected model or `5` off-board. The Docker build always builds both when enabled. |
-| `SIGNAGE_PI4_BOOT_HOST` | On the Droplet use the same hostname as the HTTPS origin, without the scheme. Also supports a LAN relay address. |
+| `SIGNAGE_PI4_BOOT_HOST` | Optional hostname or IPv4 address for a separate Pi 4 LAN relay. Leave unset to use the host from `SIGNAGE_ORIGIN`. |
 | `SIGNAGE_PI4_RELAY_ORIGIN` | LAN relay container only. Setting the upstream HTTPS origin switches this instance to serving only Pi 4 boot files and `/healthz`. |
 
 The Droplet passes `SIGNAGE_ORIGIN` to the Go process at runtime to enable CertMagic. This requires an HTTPS origin with a public DNS name. The local Compose file leaves it unset in the container and serves plain HTTP on a trusted network. Keep boot files free of redirects, compression, authentication and browser challenges.

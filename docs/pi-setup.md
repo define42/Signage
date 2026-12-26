@@ -35,21 +35,19 @@ sudo reboot
 Clone the project on the temporary SD card and edit the [configuration](../README.md#configuration).
 
 ```sh
-git clone --branch droplet https://github.com/define42/Signage.git
+git clone --branch main https://github.com/define42/Signage.git
 cd Signage
 cp deploy/droplet.env.example .env
 nano .env
 ```
 
-For a Droplet use the same hostname and display settings as the [server](droplet.md). On both models use these settings with your own hostname.
+For a Droplet, set the same HTTPS origin on both models and match the [server’s display settings](droplet.md).
 
 ```dotenv
 SIGNAGE_ORIGIN=https://signage.example.org
-SIGNAGE_PI4_BOOT_HOST=signage.example.org
-SIGNAGE_HTTP_PORT=80
 ```
 
-Pi 5 ignores the Pi 4 host and uses port 443. For a trusted LAN with a plain HTTP server, start from `.env.example` instead. Keep credentials out of page URLs. Anyone can download the OS and read them.
+The Pi 4 setup scripts use the same host on HTTP port 80 for the signed boot files. Pi 5 uses HTTPS on port 443. For a trusted LAN with a plain HTTP server, start from `.env.example` instead. Keep credentials out of page URLs. Anyone can download the OS and read them.
 
 The scripts detect the board automatically. Leave `SIGNAGE_PI_MODEL` unset on the Pi. To check a release from another Linux machine with the verification tools and public key, run `SIGNAGE_PI_MODEL=4 ./check-server.sh --remote` or use `5`. Native builds and EEPROM preparation reject a model that differs from the hardware.
 

@@ -60,9 +60,20 @@ class ConfigTest(unittest.TestCase):
         for bad in ("3", "pi4", "4,5", "05"):
             self.load(config, SIGNAGE_PI_MODEL=bad, valid=False)
 
+    def test_pi4_same_host(self):
+        config = "SIGNAGE_ORIGIN=https://signage.example.org"
+        board = "raspberrypi,4-model-b"
+        values = self.load(config, board=board)
+        self.assertEqual(values[0], "https://signage.example.org/pi4")
+        self.assertEqual(values[3], "https://signage.example.org/screen/1/")
+        self.assertEqual(values[-1], "http://signage.example.org/pi4")
+        self.assertEqual(self.load(config, board=board, SIGNAGE_HTTP_PORT="9090")[-1],
+                         "http://signage.example.org:9090/pi4")
+        self.assertEqual(self.load("SIGNAGE_ORIGIN=http://signage.lan", board=board)[-1],
+                         "http://signage.lan:8080/pi4")
+
     def test_pi4_relay(self):
         config = "SIGNAGE_ORIGIN=https://signage.example.org\nSIGNAGE_PI_MODEL=4"
-        self.assertEqual(self.load(config)[-1], "https://signage.example.org/pi4")
         values = self.load(config + "\nSIGNAGE_PI4_BOOT_HOST=Relay.LAN")
         self.assertEqual(values[0], "https://signage.example.org/pi4")
         self.assertEqual(values[3], "https://signage.example.org/screen/1/")
@@ -160,7 +171,10 @@ esac
     def test_firmware_settings(self):
         board = "raspberrypi,4-model-b"
         self.assertIn("HTTP_PATH=pi4", self.prepare(board))
-        self.prepare(board, SIGNAGE_ORIGIN="https://origin", error="SIGNAGE_PI4_BOOT_HOST")
+        config = self.prepare(board, SIGNAGE_ORIGIN="https://signage.example.org")
+        self.assertEqual(config, ["BOOT_UART=1", "[all]", "BOOT_ORDER=0xf71",
+                                  "NET_INSTALL_ENABLED=0", "HTTP_HOST=signage.example.org",
+                                  "HTTP_PATH=pi4", "HTTP_PORT=80"])
         config = self.prepare(board, SIGNAGE_ORIGIN="https://origin",
                               SIGNAGE_PI4_BOOT_HOST="192.0.2.1", SIGNAGE_HTTP_PORT="9090")
         self.assertEqual(config, ["BOOT_UART=1", "[all]", "BOOT_ORDER=0xf71",
