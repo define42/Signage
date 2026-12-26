@@ -7,6 +7,7 @@ RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /signage ./web
 FROM curlimages/curl:8.18.0 AS release
 ARG SIGNAGE_BUILD_PI=0
 ARG SIGNAGE_RELEASE_URL
+ARG SIGNAGE_PI4_RELEASE_URL
 COPY web/fetch-release.sh /tmp/fetch-release.sh
 RUN sh /tmp/fetch-release.sh /tmp/boot
 
@@ -39,7 +40,7 @@ COPY ramfs/kiosk ./ramfs/
 FROM pi-packages AS pi-image
 ARG SIGNAGE_BUILD_PI=0
 COPY image/kernel.sh ./image/
-RUN if [ "$SIGNAGE_BUILD_PI" = 1 ]; then ./image/kernel.sh /target /firmware >/kernel-version; fi
+RUN if [ "$SIGNAGE_BUILD_PI" = 1 ]; then ./image/kernel.sh /target /firmware; fi
 COPY --from=pi-source /src/ ./
 ARG SIGNAGE_ORIGIN
 ARG SIGNAGE_HTTP_PORT

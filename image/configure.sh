@@ -2,7 +2,7 @@
 set -euo pipefail
 root=${1:?missing ARM64 root}
 dist=${2:?missing output directory}
-boot=${3:?missing boot tree}
+firmware=${3:?missing firmware directory}
 # shellcheck source=settings.sh
 source ./settings.sh
 die() { printf '%s\n' "$*" >&2; exit 1; }
@@ -41,6 +41,16 @@ hash=$(sha256sum "$dist/system.squashfs")
 hash=${hash%% *}
 name="system-${hash:0:16}.squashfs"
 mv "$dist/system.squashfs" "$dist/$name"
-printf '%s\n' "$BOOT_BASE/$name" "$hash" "$(stat -c %s "$dist/$name")" >"$boot/system.txt"
+chmod 0644 "$dist/$name"
+size=$(stat -c %s "$dist/$name")
 
-install -m 0644 image/{config,cmdline}.txt "$boot/"
+# Docker stages both boards. A native build stages just the running board.
+for board in pi4 pi5; do
+    boot="$firmware/$board"
+    [[ -d $boot ]] || continue
+    kernel=kernel_2712.img
+    if [[ $board == pi4 ]]; then kernel=kernel8.img; fi
+    printf '%s\n' "$origin/$board/$name" "$hash" "$size" >"$boot/system.txt"
+    sed "s/^kernel=.*/kernel=$kernel/" image/config.txt >"$boot/config.txt"
+    install -m 0644 image/cmdline.txt "$boot/"
+done

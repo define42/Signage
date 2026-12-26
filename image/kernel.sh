@@ -34,33 +34,50 @@ fetch "dists/trixie/$index" Packages.gz
 verify "$(awk -v path="$index" '$3 == path && length($1) == 64 {print $1}' Release)" Packages.gz
 gzip -dc Packages.gz > Packages
 
-# Follow the signed meta-package dependency, so all four outputs share one ABI.
-package=$(awk '
-    $1 == "Package:" { selected = ($2 == "linux-image-rpi-2712") }
-    selected && $1 == "Depends:" {
-        for (i=2; i<=NF; i++) if ($i ~ /^linux-image-[0-9].*-rpi-2712$/) print $i
-    }' Packages)
-[[ $package =~ ^linux-image-[0-9][a-z0-9.+~-]*-rpi-2712$ ]] || die 'Cannot resolve the Pi 5 kernel.'
-version=${package#linux-image-}
 field() {
-    awk -v pkg="$package" -v key="$1:" '
+    awk -v pkg="$1" -v key="$2:" '
         $1 == "Package:" { selected = ($2 == pkg) }
         selected && $1 == key { print $2 }' Packages
 }
-echo "Downloading $package for arm64" >&2
-fetch "$(field Filename)" kernel.deb
-verify "$(field SHA256)" kernel.deb
-dpkg-deb -x kernel.deb kernel
-dtb=kernel/usr/lib/$package
-[[ -s $dtb/broadcom/bcm2712-rpi-5-b.dtb && -s $dtb/overlays/vc4-kms-v3d-pi5.dtbo ]] ||
-    die 'Pi 5 device tree or display overlay missing.'
+extract_package() {
+    local package=$1 dest=$2
+    echo "Downloading $package" >&2
+    fetch "$(field "$package" Filename)" package.deb
+    verify "$(field "$package" SHA256)" package.deb
+    dpkg-deb -x package.deb "$dest"
+}
 
-mkdir -p "$root/usr/lib/modules" "$root/boot" "$boot/overlays"
-cp -a "kernel/usr/lib/modules/$version" "$root/usr/lib/modules/"
-depmod -b "$root" -m /usr/lib/modules -a "$version" >&2
-[[ -s $root/usr/lib/modules/$version/modules.dep ]] || die 'No kernel module dependencies generated.'
-install -m 0644 "kernel/boot/config-$version" "$root/boot/"
-install -m 0644 "kernel/boot/vmlinuz-$version" "$boot/kernel_2712.img"
-install -m 0644 "$dtb"/broadcom/bcm2712*.dtb "$boot/"
-cp -a "$dtb/overlays/." "$boot/overlays/"
-printf '%s\n' "$version"
+# Follow each signed meta-package so the kernel, modules, DTBs and overlays
+# match. Both sets of modules go in the one OS, indexed by kernel release.
+install_kernel() {
+    local model=$1 flavor=$2 soc=$3 kernel=$4
+    local package version dtb out="$boot/pi$model"
+    package=$(awk -v meta="linux-image-rpi-$flavor" -v suffix="-rpi-$flavor$" '
+        $1 == "Package:" { selected = ($2 == meta) }
+        selected && $1 == "Depends:" {
+            for (i=2; i<=NF; i++) if ($i ~ /^linux-image-[0-9]/ && $i ~ suffix) print $i
+        }' Packages)
+    [[ $package =~ ^linux-image-[0-9][a-z0-9.+~-]*-rpi-$flavor$ ]] || die "Cannot resolve the Pi $model kernel."
+    version=${package#linux-image-}
+    extract_package "$package" "kernel$model"
+    dtb="kernel$model/usr/lib/$package"
+    [[ -s $dtb/broadcom/$soc-rpi-$model-b.dtb && -s $dtb/overlays/vc4-kms-v3d-pi$model.dtbo &&
+       -s $dtb/overlays/overlay_map.dtb ]] || die "Pi $model device tree or display overlay missing."
+
+    mkdir -p "$root/usr/lib/modules" "$root/boot" "$out/overlays"
+    cp -a "kernel$model/usr/lib/modules/$version" "$root/usr/lib/modules/"
+    depmod -b "$root" -m /usr/lib/modules -a "$version" >&2
+    [[ -s $root/usr/lib/modules/$version/modules.dep ]] || die 'No kernel module dependencies generated.'
+    install -m 0644 "kernel$model/boot/config-$version" "$root/boot/"
+    install -m 0644 "kernel$model/boot/vmlinuz-$version" "$out/$kernel"
+    install -m 0644 "$dtb/broadcom/$soc"*.dtb "$out/"
+    cp -a "$dtb/overlays/." "$out/overlays/"
+    printf '%s\n' "$version" >"$boot/pi$model.version"
+}
+
+install_kernel 5 2712 bcm2712 kernel_2712.img
+install_kernel 4 v8 bcm2711 kernel8.img
+
+# The Pi 4 boots VideoCore firmware from the FAT image. Pi 5 has it in EEPROM.
+extract_package raspi-firmware firmware
+install -m 0644 firmware/usr/lib/raspi-firmware/{start4.elf,fixup4.dat,LICENCE.broadcom} "$boot/pi4/"

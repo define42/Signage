@@ -102,3 +102,60 @@ func TestBootDelivery(t *testing.T) {
 		}
 	}
 }
+
+func TestPrebuiltPi4Delivery(t *testing.T) {
+	s := testServer(t)
+	if err := s.boot.Mkdir("pi4", 0755); err != nil {
+		t.Fatal(err)
+	}
+	for _, file := range []string{"boot.img", "boot.sig", "system-0123456789abcdef.squashfs"} {
+		if err := os.WriteFile(s.boot.Name()+"/"+file, []byte("pi5"), 0644); err != nil {
+			t.Fatal(err)
+		}
+		if w := request(s, "GET", "/pi4/"+file); w.Code != 404 {
+			t.Fatalf("Pi 4 path served Pi 5 %s", file)
+		}
+		if err := os.WriteFile(s.boot.Name()+"/pi4/"+file, []byte("pi4"), 0644); err != nil {
+			t.Fatal(err)
+		}
+		for _, model := range []string{"pi4", "pi5"} {
+			w := request(s, "GET", "/"+model+"/"+file)
+			if w.Code != 200 || w.Body.String() != model || w.Header().Get("Content-Type") != "application/octet-stream" {
+				t.Fatalf("%s %s returned %d %q", model, file, w.Code, w.Body)
+			}
+		}
+	}
+}
+
+func TestPi4PathsReservedAndNoSymlinks(t *testing.T) {
+	s := testServer(t)
+	if err := s.site.Mkdir("pi4", 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(s.site.Name()+"/pi4/index.html", []byte("public override"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(s.boot.Name()+"/boot.img", []byte("pi5"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(".", s.boot.Name()+"/pi4"); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{"/pi4", "/pi4/", "/pi4/index.html", "/pi4/boot.img", "/pi4/../boot.img", "/pi5/pi4/boot.img"} {
+		if w := request(s, "GET", path); w.Code != 404 {
+			t.Errorf("%s returned %d %q", path, w.Code, w.Body)
+		}
+	}
+	if err := os.Remove(s.boot.Name() + "/pi4"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.boot.Mkdir("pi4", 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("../boot.img", s.boot.Name()+"/pi4/boot.img"); err != nil {
+		t.Fatal(err)
+	}
+	if w := request(s, "GET", "/pi4/boot.img"); w.Code != 404 {
+		t.Error("served a symlinked Pi 4 image")
+	}
+}

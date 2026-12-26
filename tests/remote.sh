@@ -6,26 +6,32 @@ work=$(mktemp -d)
 trap 'if [[ -n ${server:-} ]]; then kill "$server" 2>/dev/null || true; fi; rm -rf -- "$work"' EXIT
 cp settings.sh check-server.sh "$work/"
 cd "$work"
-mkdir -p private site/pi5 site/screen/{1,2}
+mkdir -p private site/{pi4,pi5} site/screen/{1,2}
 echo first >site/screen/1/index.html
 echo second >site/screen/2/index.html
 /usr/bin/python3 -u - >port 2>server.log <<'PY' &
-from functools import partial
+import sys
 from http.server import HTTPServer, SimpleHTTPRequestHandler
-with HTTPServer(("127.0.0.1", 0), partial(SimpleHTTPRequestHandler, directory="site")) as server:
+class Handler(SimpleHTTPRequestHandler):
+    def do_GET(self):
+        self.directory = "site"
+        print(self.headers["Host"], self.path, file=sys.stderr)
+        super().do_GET()
+with HTTPServer(("127.0.0.1", 0), Handler) as server:
     print(server.server_port)
     server.serve_forever()
 PY
 server=$!
 for _ in {1..100}; do [[ -s port ]] && break; sleep 0.05; done
 [[ -s port ]] || { cat server.log >&2; exit 1; }
-origin="http://127.0.0.1:$(cat port)"
-printf 'SIGNAGE_ORIGIN=http://127.0.0.1\nSIGNAGE_HTTP_PORT=%s\n' "$(cat port)" >.env
+port=$(cat port)
+origin="http://127.0.0.1:$port"
+printf 'SIGNAGE_ORIGIN=http://127.0.0.1\nSIGNAGE_HTTP_PORT=%s\nSIGNAGE_PI_MODEL=5\n' "$port" >.env
 check() {
-    env -i PATH="$PATH" HOME="$work" NO_PROXY=127.0.0.1 ./check-server.sh --remote
+    env -i PATH="$PATH" HOME="$work" NO_PROXY=127.0.0.1,localhost ./check-server.sh "$@"
 }
 reject() {
-    if check >check.log 2>&1 || ! grep -Fq "$1" check.log; then
+    if check --remote >check.log 2>&1 || ! grep -Fq "$1" check.log; then
         cat check.log >&2
         echo "Expected failure containing $1" >&2
         exit 1
@@ -41,11 +47,11 @@ name=system-${digest:0:16}.squashfs
 url="$origin/pi5/$name"
 sign() {
     printf '%s\n' "$@" | mcopy -o -i "$img" - ::/system.txt
-    rpi-eeprom-digest -k signing.pem -i "$img" -o site/pi5/boot.sig
+    rpi-eeprom-digest -k signing.pem -i "$img" -o "${img%.img}.sig"
 }
 sign "$url" "$digest" 7
 printf 'fixture' >"site/pi5/$name"
-check
+check --remote
 printf 'changed' >"site/pi5/$name"
 reject 'OS image SHA-256'
 printf 'fixture' >"site/pi5/$name"
@@ -61,4 +67,23 @@ sign "$origin/wrong/$name" "$digest" 7
 reject 'Signed OS URL'
 echo 'unverified' >site/pi5/boot.sig
 reject 'Boot signature verification failed'
-echo 'PASS: signed remote boot, metadata and OS image checks.'
+
+# A Pi 4 relay supplies only the signed boot pair. Even a valid Pi 5
+# signature cannot authorize an OS URL under the wrong model's path.
+sed -i 's/SIGNAGE_PI_MODEL=5/SIGNAGE_PI_MODEL=4/' .env
+img=site/pi4/boot.img
+mkfs.fat -C "$img" 2048
+sign "$url" "$digest" 7
+reject 'Signed OS URL'
+sign "$origin/pi4/$name" "$digest" 7
+printf 'fixture' >"site/pi4/$name"
+check --remote
+echo 'SIGNAGE_PI4_BOOT_HOST=localhost' >>.env
+check --remote
+check site/pi4
+for file in boot.sig boot.img; do
+    [[ $(grep -Fxc "localhost:$port /pi4/$file" server.log) == 2 ]]
+done
+[[ $(grep -Fxc "127.0.0.1:$port /pi4/$name" server.log) == 3 ]]
+[[ $(grep -Fc "localhost:$port /" server.log) == 4 ]]
+echo 'PASS: Pi 4 and 5 signed boot, relay, metadata and OS image checks.'

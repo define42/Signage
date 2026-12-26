@@ -12,7 +12,7 @@ services:
     instance_size_slug: apps-s-1vcpu-0.5gb
     health_check:
       http_path: /healthz
-    # Enable the Pi build after setting the public origin and the encrypted
+    # SIGNAGE_BUILD_PI=1 builds both Pi 4 and Pi 5. Set the public origin and
     # SIGNAGE_BOOT_KEY_B64 secret (RUN_TIME only) in the control panel.
     envs:
       - key: SIGNAGE_BUILD_PI

@@ -12,11 +12,33 @@ if [[ -f .env ]]; then
         key=${BASH_REMATCH[1]}
         value=${BASH_REMATCH[2]}
         case "$key" in
-            SIGNAGE_ORIGIN|SIGNAGE_HTTP_PORT|SIGNAGE_PAGE_[12]|SIGNAGE_OUTPUT_[12]|SIGNAGE_TIMEZONE|SIGNAGE_NTP_SERVER)
+            SIGNAGE_ORIGIN|SIGNAGE_HTTP_PORT|SIGNAGE_PAGE_[12]|SIGNAGE_OUTPUT_[12]|SIGNAGE_TIMEZONE|SIGNAGE_NTP_SERVER|SIGNAGE_PI_MODEL|SIGNAGE_PI4_BOOT_HOST)
                 if [[ ! -v $key ]]; then printf -v "$key" '%s' "$value"; fi ;;
         esac
     done <.env
 fi
+
+# The first NUL-delimited DT compatible identifies the board. The following
+# entries describe the SoC and are shared with other models (e.g. CM4).
+detected_pi_model=
+compatible=/sys/firmware/devicetree/base/compatible
+if [[ -r $compatible ]] && IFS= read -r -d '' board <"$compatible"; then
+    case "$board" in
+        raspberrypi,4-model-b) detected_pi_model=4 ;;
+        raspberrypi,5-model-b|raspberrypi,5-model-b-d0) detected_pi_model=5 ;;
+    esac
+fi
+PI_MODEL=${SIGNAGE_PI_MODEL:-${detected_pi_model:-5}}
+[[ $PI_MODEL == 4 || $PI_MODEL == 5 ]] || config_error 'SIGNAGE_PI_MODEL must be 4 or 5.'
+
+# Cross-builds and offline checks may select either model. A native build or
+# EEPROM operation must match the hardware, even with an explicit override.
+require_pi_model() {
+    [[ -n $detected_pi_model ]] ||
+        config_error 'Run on the target Raspberry Pi 4 or 5 Model B using Raspberry Pi OS.'
+    [[ $PI_MODEL == "$detected_pi_model" ]] ||
+        config_error "SIGNAGE_PI_MODEL=$PI_MODEL does not match this Raspberry Pi $detected_pi_model."
+}
 
 [[ -n ${SIGNAGE_ORIGIN:-} ]] || config_error 'Copy .env.example to .env and set SIGNAGE_ORIGIN.'
 origin=${SIGNAGE_ORIGIN%/}
@@ -34,8 +56,25 @@ if [[ $BOOT_SCHEME == https ]]; then
 elif [[ $http_port != 80 ]]; then
     origin+=":$http_port"
 fi
-BOOT_PATH=pi5
+BOOT_PATH=pi$PI_MODEL
 BOOT_BASE="$origin/$BOOT_PATH"
+
+# Pi 4 firmware cannot use a custom HTTPS trust root. A local HTTP server
+# can supply the signed boot files while the OS and pages stay at the origin.
+FIRMWARE_BASE=$BOOT_BASE
+FIRMWARE_HOST=$BOOT_HOST
+FIRMWARE_PORT=$BOOT_PORT
+label='[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?'
+if [[ $PI_MODEL == 4 && -n ${SIGNAGE_PI4_BOOT_HOST:-} ]]; then
+    FIRMWARE_HOST=${SIGNAGE_PI4_BOOT_HOST,,}
+    [[ ${#FIRMWARE_HOST} -le 253 && $FIRMWARE_HOST =~ ^$label(\.$label)*$ ]] ||
+        config_error 'SIGNAGE_PI4_BOOT_HOST must be a hostname or IPv4 address without a scheme, port or path.'
+    FIRMWARE_PORT=$http_port
+    FIRMWARE_BASE="http://$FIRMWARE_HOST"
+    if [[ $http_port != 80 ]]; then FIRMWARE_BASE+=":$http_port"; fi
+    FIRMWARE_BASE+="/$BOOT_PATH"
+fi
+
 page_1=${SIGNAGE_PAGE_1:-/screen/1/}
 page_2=${SIGNAGE_PAGE_2:-/screen/2/}
 for page in "$page_1" "$page_2"; do
@@ -52,6 +91,5 @@ TIMEZONE=${SIGNAGE_TIMEZONE:-Etc/UTC}
 [[ $TIMEZONE =~ ^[A-Za-z0-9_+-]+(/[A-Za-z0-9_+-]+)*$ ]] ||
     config_error 'Invalid SIGNAGE_TIMEZONE.'
 NTP_SERVER=${SIGNAGE_NTP_SERVER:-time.cloudflare.com}
-label='[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?'
 [[ ${#NTP_SERVER} -le 253 && $NTP_SERVER =~ ^$label(\.$label)*$ ]] ||
     config_error 'SIGNAGE_NTP_SERVER must be a hostname or IPv4 address without a port.'

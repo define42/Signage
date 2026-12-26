@@ -13,36 +13,79 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path"
 	"time"
 )
 
 const signingKeyEnv = "SIGNAGE_BOOT_KEY_B64"
 
-// Only an image built with a digest outside the boot mount opts in. The HTTP
-// handler receives just the signature, never the key or a signing function.
-func startupSignature(boot *os.Root) ([]byte, error) {
+// Verify both releases before signing either one. Only the signatures reach
+// the HTTP handler. Marker files live outside the boot mount.
+func startupSignatures(boot *os.Root) (map[string][]byte, error) {
 	encoded := os.Getenv(signingKeyEnv)
 	os.Unsetenv(signingKeyEnv)
-	const marker = "boot.sha256"
+	pi5, err := verifiedDigest(boot, "boot.sha256", "boot.img")
+	if err != nil {
+		return nil, err
+	}
+	pi4, err := verifiedDigest(boot, "pi4.sha256", "pi4/boot.img")
+	if err != nil {
+		return nil, err
+	}
+	if pi5 == nil {
+		if pi4 != nil {
+			return nil, errors.New("pi4.sha256 requires boot.sha256")
+		}
+		return nil, nil // Prebuilt releases supply boot.sig alongside each boot.img.
+	}
+	if encoded == "" {
+		return nil, errors.New("set " + signingKeyEnv + " as a runtime secret for this image")
+	}
+	key := parseSigningKey(encoded)
+	if key == nil {
+		return nil, errors.New(signingKeyEnv + " must contain a base64-encoded RSA-2048 private PEM key")
+	}
+	signatures := make(map[string][]byte)
+	for model, digest := range map[string][]byte{"pi5": pi5, "pi4": pi4} {
+		if digest == nil {
+			continue // Legacy Pi 5-only build.
+		}
+		sig, err := rsa.SignPKCS1v15(rand.Reader, key, crypto.SHA256, digest)
+		if err != nil {
+			return nil, fmt.Errorf("failed to sign %s boot.img", model)
+		}
+		// rpi-eeprom-digest -k emits lowercase hex with a Unix timestamp.
+		signatures[model] = fmt.Appendf(nil, "%x\nts: %d\nrsa2048: %x\n", digest, time.Now().Unix(), sig)
+	}
+	return signatures, nil
+}
+
+func verifiedDigest(boot *os.Root, marker, name string) ([]byte, error) {
 	info, err := os.Lstat(marker)
 	if errors.Is(err, os.ErrNotExist) {
-		return nil, nil // Existing releases supply boot.sig alongside boot.img.
+		return nil, nil
 	}
 	if err != nil {
 		return nil, err
 	}
 	if !info.Mode().IsRegular() || info.Size() != 2*sha256.Size+1 {
-		return nil, errors.New("invalid boot.sha256 marker")
+		return nil, fmt.Errorf("invalid %s marker", marker)
 	}
 	want, err := os.ReadFile(marker)
 	if err != nil {
 		return nil, err
 	}
-	info, err = boot.Lstat("boot.img")
-	if err != nil || !info.Mode().IsRegular() || info.Size() == 0 {
-		return nil, errors.New("missing or invalid boot/boot.img")
+	if dir := path.Dir(name); dir != "." {
+		info, err = boot.Lstat(dir)
+		if err != nil || !info.IsDir() {
+			return nil, fmt.Errorf("missing or invalid boot/%s directory", dir)
+		}
 	}
-	image, err := boot.Open("boot.img")
+	info, err = boot.Lstat(name)
+	if err != nil || !info.Mode().IsRegular() || info.Size() == 0 {
+		return nil, fmt.Errorf("missing or invalid boot/%s", name)
+	}
+	image, err := boot.Open(name)
 	if err != nil {
 		return nil, err
 	}
@@ -53,21 +96,9 @@ func startupSignature(boot *os.Root) ([]byte, error) {
 	}
 	digest := h.Sum(nil)
 	if !bytes.Equal(want, fmt.Appendf(nil, "%x\n", digest)) {
-		return nil, errors.New("boot/boot.img does not match boot.sha256")
+		return nil, fmt.Errorf("boot/%s does not match %s", name, marker)
 	}
-	if encoded == "" {
-		return nil, errors.New("set " + signingKeyEnv + " as a runtime secret for this image")
-	}
-	key := parseSigningKey(encoded)
-	if key == nil {
-		return nil, errors.New(signingKeyEnv + " must contain a base64-encoded RSA-2048 private PEM key")
-	}
-	sig, err := rsa.SignPKCS1v15(rand.Reader, key, crypto.SHA256, digest)
-	if err != nil {
-		return nil, errors.New("failed to sign boot.img")
-	}
-	// rpi-eeprom-digest -k emits lowercase hex with a Unix timestamp.
-	return fmt.Appendf(nil, "%x\nts: %d\nrsa2048: %x\n", digest, time.Now().Unix(), sig), nil
+	return digest, nil
 }
 
 func parseSigningKey(encoded string) *rsa.PrivateKey {

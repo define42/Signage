@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build on an updated, freshly rebooted 64-bit Raspberry Pi OS Lite (Trixie) Pi 5.
+# Build on a freshly rebooted Pi 4 or 5 running Raspberry Pi OS Lite 64-bit.
 set -euo pipefail
 cd -- "$(dirname -- "$0")"
 # shellcheck disable=SC1091
@@ -7,28 +7,36 @@ source ./settings.sh
 die() { printf '%s\n' "$*" >&2; exit 1; }
 [[ $EUID == 0 ]] || die 'Run with sudo ./build.sh'
 [[ $(dpkg --print-architecture) == arm64 ]] || die 'Use a 64-bit Pi OS installation.'
-grep -aq 'raspberrypi,5-model-b' /sys/firmware/devicetree/base/compatible ||
-    die 'This builder targets a Raspberry Pi 5 Model B.'
+require_pi_model
 for cmd in mmdebstrap mksquashfs mkfs.fat mcopy openssl xxd rpi-eeprom-digest lsinitramfs; do
     command -v "$cmd" >/dev/null || die "Install $cmd first. See README.md."
 done
 
 version=$(uname -r)
 firmware=/boot/firmware
-[[ $version == *2712* && -s /lib/modules/$version/modules.dep &&
-   -s $firmware/kernel_2712.img && -s $firmware/bcm2712-rpi-5-b.dtb ]] ||
-    die 'Use the standard Pi 5 kernel and reboot after all upgrades.'
+case "$PI_MODEL" in
+    4) kernel=kernel8.img; flavor=v8; soc=bcm2711 ;;
+    5) kernel=kernel_2712.img; flavor=2712; soc=bcm2712 ;;
+esac
+[[ $version == *-rpi-"$flavor" && -s /lib/modules/$version/modules.dep &&
+   -s $firmware/$kernel && -s $firmware/$soc-rpi-$PI_MODEL-b.dtb &&
+   -s $firmware/overlays/vc4-kms-v3d-pi$PI_MODEL.dtbo ]] ||
+    die "Use the standard Pi $PI_MODEL kernel and reboot after all upgrades."
+if [[ $PI_MODEL == 4 ]]; then
+    [[ -s $firmware/start4.elf && -s $firmware/fixup4.dat ]] ||
+        die 'Missing Pi 4 firmware. Update raspi-firmware and reboot.'
+fi
 if [[ -f /boot/vmlinuz-$version ]]; then
-    cmp -s "/boot/vmlinuz-$version" "$firmware/kernel_2712.img" ||
+    cmp -s "/boot/vmlinuz-$version" "$firmware/$kernel" ||
         die 'Firmware kernel differs from running kernel. Reboot after updating Pi OS.'
 fi
 umask 022
 work=$(mktemp -d /var/tmp/dual-kiosk.XXXXXXXX)
 trap 'rm -rf -- "$work"' EXIT
 root=$work/root
-boot=$work/boot
+boot=$work/firmware/$BOOT_PATH
 dist=$work/artifacts
-mkdir "$boot" "$dist"
+mkdir -p "$boot" "$dist"
 ./generate-key.sh
 
 # Construct a clean Debian userland. No copy of the builder's accounts or home.
@@ -48,7 +56,7 @@ if [[ -f /boot/config-$version ]]; then
 fi
 chroot "$root" getent group render >/dev/null || chroot "$root" groupadd -r render
 chroot "$root" useradd -m -U -G video,render -s /usr/sbin/nologin kiosk
-./image/configure.sh "$root" "$dist" "$boot"
+./image/configure.sh "$root" "$dist" "$work/firmware"
 cp "$boot/system.txt" "$root/kiosk-root.info"
 hash=$(sed -n '2p' "$boot/system.txt")
 
@@ -74,7 +82,10 @@ for module in overlay squashfs; do
         die "Missing kernel module $module"
 done
 
-cp "$firmware/kernel_2712.img" "$firmware"/bcm2712*.dtb "$boot/"
+cp "$firmware/$kernel" "$firmware/$soc"*.dtb "$boot/"
+if [[ $PI_MODEL == 4 ]]; then
+    cp "$firmware"/{start4.elf,fixup4.dat} /usr/lib/raspi-firmware/LICENCE.broadcom "$boot/"
+fi
 cp -r "$firmware/overlays" "$boot/"
 ./pack.sh "$boot" "$dist" private
 release="release-${hash:0:16}"

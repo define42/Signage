@@ -14,8 +14,8 @@ if [[ $1 == --remote ]]; then
     [[ -s private/public.pem ]] || die 'Missing the trusted boot key private/public.pem.'
     work=$(mktemp -d)
     trap 'rm -rf -- "$work"' EXIT
-    fetch "$BOOT_BASE/boot.sig" 4096 >"$work/boot.sig"
-    fetch "$BOOT_BASE/boot.img" $((160 * 1024 * 1024)) >"$work/boot.img"
+    fetch "$FIRMWARE_BASE/boot.sig" 4096 >"$work/boot.sig"
+    fetch "$FIRMWARE_BASE/boot.img" $((160 * 1024 * 1024)) >"$work/boot.img"
     rpi-eeprom-digest -k private/public.pem -i "$work/boot.img" -v "$work/boot.sig" ||
         die 'Boot signature verification failed.'
     digest=$(sha256sum "$work/boot.img")
@@ -52,16 +52,19 @@ else
     images=("$release"/system-*.squashfs)
     [[ ${#images[@]} == 1 && -s ${images[0]} ]] || die 'Expected exactly one OS image.'
     rpi-eeprom-digest -k private/public.pem -i "$release/boot.img" -v "$release/boot.sig"
-    for local_file in "$release"/boot.{sig,img} "${images[0]}"; do
-        fetch "$BOOT_BASE/${local_file##*/}" "$(stat -c %s "$local_file")" | cmp "$local_file" -
+    for local_file in "$release"/boot.{sig,img}; do
+        fetch "$FIRMWARE_BASE/${local_file##*/}" "$(stat -c %s "$local_file")" | cmp "$local_file" -
     done
+    fetch "$BOOT_BASE/${images[0]##*/}" "$(stat -c %s "${images[0]}")" | cmp "${images[0]}" -
     result='The three files match the local release.'
 fi
 for page in "$PAGE_1" "$PAGE_2"; do
     echo "Checking $page"
     curl -4 -fsSL --max-time 20 --proto-redir '=https,http' -o /dev/null "$page"
 done
-if [[ $BOOT_BASE == https://* ]]; then
+if [[ $PI_MODEL == 4 && $FIRMWARE_BASE == https://* ]]; then
+    echo 'Only the HTTPS origin was checked. Set SIGNAGE_PI4_BOOT_HOST and recheck the HTTP relay before provisioning a Pi 4.' >&2
+elif [[ $FIRMWARE_BASE == https://* ]]; then
     # Debian 13 provides Python 3.13, which exposes the validated chain.
     /usr/bin/python3 - "$BOOT_BASE" <<'PY'
 import pathlib, socket, ssl, sys

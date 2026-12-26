@@ -5,6 +5,10 @@ case "${1:-}" in prereqs) exit 0 ;; esac
 # shellcheck disable=SC1091
 . /usr/share/initramfs-tools/hook-functions
 manual_add_modules squashfs overlay loop
+case "${version:?missing kernel version from mkinitramfs}" in
+    *-rpi-v8) manual_add_modules genet mdio_bcm_unimac bcm7xxx broadcom ;;
+    *-rpi-2712) manual_add_modules macb broadcom ;;
+esac
 copy_exec /usr/bin/curl
 copy_exec /usr/bin/sha256sum /usr/bin/kiosk-sha256sum
 copy_exec /usr/sbin/rdate /usr/bin/kiosk-rdate

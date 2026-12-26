@@ -3,6 +3,8 @@ services:
     build: .
     ports:
       - "${SIGNAGE_HTTP_PORT:-8080}:8080"
+    environment:
+      SIGNAGE_PI4_RELAY_ORIGIN: "${SIGNAGE_PI4_RELAY_ORIGIN:-}"
     volumes:
       - ./boot:/srv/boot:ro
       - ${SIGNAGE_CONTENT_DIR:-./examples}:/srv/examples:ro

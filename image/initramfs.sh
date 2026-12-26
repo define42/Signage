@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Assemble Debian Trixie's initramfs for a Pi 5 without running target programs.
+# Assemble Debian Trixie's initramfs without running target programs.
 set -euo pipefail
 export LC_ALL=C
 umask 022
@@ -76,13 +76,18 @@ for stage in init-top init-bottom; do
     echo "/scripts/$stage/udev" >"$tree/scripts/$stage/ORDER"
 done
 
-# Resolve against this kernel only. Pi 5 kernels normally build the RP1
-# Ethernet MAC, Broadcom PHY, packet sockets and loop driver into the kernel.
+# Resolve against this kernel only. Include dependencies for any Ethernet
+# drivers shipped as modules instead of being compiled into the kernel.
 mkdir -p "$tree/$modules" "$work/index"
 ln -s "$root/usr/lib" "$work/index/lib"
 ln -s "$root/usr" "$work/index/usr"
 cp "$root/$modules"/modules.{builtin,builtin.modinfo,order} "$tree/$modules/"
-for driver in macb broadcom af_packet loop squashfs overlay; do
+case "$version" in
+    *-rpi-v8) ethernet=(genet mdio_bcm_unimac bcm7xxx) ;;
+    *-rpi-2712) ethernet=(macb) ;;
+    *) die "Unsupported Raspberry Pi kernel $version" ;;
+esac
+for driver in "${ethernet[@]}" broadcom af_packet loop squashfs overlay; do
     modprobe -C /dev/null -d "$work/index" -S "$version" --show-depends "$driver" >"$work/deps"
     while read -r action path; do
         [[ $action == insmod ]] || continue

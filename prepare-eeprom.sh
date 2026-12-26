@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Prepare a Pi 5 EEPROM file locally. No flash, update scheduling or OTP writes.
+# Prepare a Pi 4 or 5 EEPROM file locally. No flash, update scheduling or OTP writes.
 set -euo pipefail
 umask 077
 cd -- "$(dirname -- "$0")"
@@ -7,8 +7,10 @@ cd -- "$(dirname -- "$0")"
 source ./settings.sh
 
 die() { printf '%s\n' "$*" >&2; exit 1; }
-grep -aq 'raspberrypi,5-model-b' /sys/firmware/devicetree/base/compatible 2>/dev/null ||
-    die 'Run on the target Raspberry Pi 5 Model B using Raspberry Pi OS.'
+require_pi_model
+if [[ $PI_MODEL == 4 && $FIRMWARE_BASE == https://* ]]; then
+    die 'Pi 4 firmware needs HTTP for a custom server. Set SIGNAGE_PI4_BOOT_HOST to the LAN relay hostname or IPv4 address and rerun check-server.sh.'
+fi
 [[ -s private/public.pem ]] || die 'Missing private/public.pem. Generate the boot signing key first.'
 work=$(mktemp -d private/.eeprom.XXXXXX)
 trap 'rm -rf -- "$work"' EXIT
@@ -17,23 +19,31 @@ grep -q '=' "$work/current.conf" || die 'Could not read the running bootloader s
 if grep -Eq '^[[:space:]]*SIGNED_BOOT[[:space:]]*=[[:space:]]*1' "$work/current.conf"; then
     die 'This procedure is for stock boards without Secure Boot.'
 fi
-[[ -s private/original.conf ]] || cp "$work/current.conf" private/original.conf
 firmware=$(rpi-eeprom-update -l)
 [[ -s $firmware ]] || die 'No installed EEPROM firmware found. Update the rpi-eeprom package.'
+# rpi-eeprom-update selects a 512 KiB BCM2711 or 2 MiB BCM2712 image.
+case $PI_MODEL in
+    4) expected_size=524288 ;;
+    5) expected_size=2097152 ;;
+esac
+[[ $(stat -Lc %s -- "$firmware") == "$expected_size" ]] ||
+    die "EEPROM image size does not match Raspberry Pi $PI_MODEL. Check the rpi-eeprom package."
+[[ -s private/original.conf ]] || cp "$work/current.conf" private/original.conf
 
+# The stock NET_INSTALL_AT_POWER_ON=1 overrides NET_INSTALL_ENABLED=0.
 # Keep unrelated settings, including those in conditional sections.
-awk '!/^[[:space:]]*(BOOT_ORDER|NET_INSTALL_ENABLED|HTTP_(HOST|PATH|PORT|CACERT_HASH))[[:space:]]*=/' \
+awk '!/^[[:space:]]*(BOOT_ORDER|NET_INSTALL_ENABLED|NET_INSTALL_AT_POWER_ON|HTTP_(HOST|PATH|PORT|CACERT_HASH))[[:space:]]*=/' \
     "$work/current.conf" > "$work/boot.conf"
 cat >> "$work/boot.conf" <<EOF
 [all]
 BOOT_ORDER=0xf71
 NET_INSTALL_ENABLED=0
-HTTP_HOST=$BOOT_HOST
+HTTP_HOST=$FIRMWARE_HOST
 HTTP_PATH=$BOOT_PATH
-HTTP_PORT=$BOOT_PORT
+HTTP_PORT=$FIRMWARE_PORT
 EOF
 extra=()
-if [[ $BOOT_SCHEME == https ]]; then
+if [[ $FIRMWARE_BASE == https://* ]]; then
     [[ -s private/ca.pem ]] || die 'Place the trusted root CA certificate for your HTTPS server in private/ca.pem.'
     openssl x509 -in private/ca.pem -outform DER -out "$work/ca.der"
     hash=$(sha256sum "$work/ca.der")
@@ -47,9 +57,9 @@ rpi-eeprom-config "$work/pieeprom.bin" | cmp - "$work/boot.conf"
 mv "$work/boot.conf" "$work/pieeprom.bin" private/
 
 cat <<EOF
-Prepared private/pieeprom.bin from $firmware. No hardware changes made.
-Review private/boot.conf and verify $BOOT_BASE/{boot.sig,boot.img}.
-Only on this stock Pi 5, with stable power, apply manually from this directory:
+Prepared private/pieeprom.bin for Pi $PI_MODEL from $firmware. No hardware changes made.
+Review private/boot.conf and verify $FIRMWARE_BASE/{boot.sig,boot.img}.
+Only on this stock Pi $PI_MODEL, with stable power, apply manually from this directory:
   sudo rpi-eeprom-update -d -f ./private/pieeprom.bin
   sudo reboot
 Keep the SD card installed through the reboot. After the Pi starts, shut down,

@@ -27,8 +27,9 @@ var (
 )
 
 type server struct {
-	site, boot    *os.Root
-	bootSignature []byte
+	site, boot     *os.Root
+	bootSignatures map[string][]byte
+	relay          *pi4Relay
 }
 
 func main() {
@@ -42,14 +43,24 @@ func main() {
 		log.Fatal(err)
 	}
 	defer boot.Close()
-	sig, err := startupSignature(boot)
+	signatures, err := startupSignatures(boot)
 	if err != nil {
 		log.Fatal(err)
+	}
+	handler := &server{site: site, boot: boot, bootSignatures: signatures}
+	if origin := os.Getenv("SIGNAGE_PI4_RELAY_ORIGIN"); origin != "" {
+		if len(signatures) != 0 {
+			log.Fatal("run the Pi 4 relay in a separate pages-only container on the LAN")
+		}
+		handler.relay, err = newPi4Relay(origin)
+		if err != nil {
+			log.Fatal(err)
+		}
 	}
 
 	srv := &http.Server{
 		Addr:              ":8080",
-		Handler:           &server{site: site, boot: boot, bootSignature: sig},
+		Handler:           handler,
 		ReadHeaderTimeout: 10 * time.Second,
 		IdleTimeout:       60 * time.Second,
 	}
@@ -72,14 +83,27 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	log.Printf("%s %q", r.Method, p)
-	if p == "/pi5" || strings.HasPrefix(p, "/pi5/") {
-		name := strings.TrimPrefix(p, "/pi5/")
-		if name == "boot.sig" && s.bootSignature != nil {
-			w.Header().Set("Content-Type", "application/octet-stream")
-			http.ServeContent(w, r, name, time.Time{}, bytes.NewReader(s.bootSignature))
+	if s.relay != nil {
+		s.relay.ServeHTTP(w, r)
+		return
+	}
+	if model, name, _ := strings.Cut(strings.TrimPrefix(p, "/"), "/"); model == "pi4" || model == "pi5" {
+		if !bootName.MatchString(name) {
+			http.NotFound(w, r)
 			return
 		}
-		if !bootName.MatchString(name) || !serveFile(w, r, s.boot, name, true) {
+		sig := s.bootSignatures[model]
+		if name == "boot.sig" && sig != nil {
+			w.Header().Set("Content-Type", "application/octet-stream")
+			http.ServeContent(w, r, name, time.Time{}, bytes.NewReader(sig))
+			return
+		}
+		// Docker builds share one root filesystem. Prebuilt Pi 4 releases
+		// keep every file under pi4/, including their own root filesystem.
+		if model == "pi4" && !(sig != nil && strings.HasPrefix(name, "system-")) {
+			name = "pi4/" + name
+		}
+		if !serveFile(w, r, s.boot, name, true) {
 			http.NotFound(w, r)
 		}
 		return

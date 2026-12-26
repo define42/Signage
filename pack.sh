@@ -10,8 +10,9 @@ size=$(( $(du -sk --apparent-size "$boot" | cut -f1) + 8192 ))
 (( size <= 163840 )) || { echo 'Boot partition exceeds 160 MiB' >&2; exit 1; }
 mkfs.fat -F 32 -s 1 -C "$dist/boot.img" "$size"
 mcopy -i "$dist/boot.img" -s "$boot"/* ::/
-chmod 0644 "$dist/boot.img" "$dist"/system-*.squashfs
+chmod 0644 "$dist/boot.img"
 if [[ $keys == --unsigned ]]; then exit 0; fi
+chmod 0644 "$dist"/system-*.squashfs
 rpi-eeprom-digest -k "$keys/signing.pem" -i "$dist/boot.img" -o "$dist/boot.sig"
 rpi-eeprom-digest -k "$keys/public.pem" -i "$dist/boot.img" -v "$dist/boot.sig"
 chmod 0644 "$dist/boot.sig"

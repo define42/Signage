@@ -1,5 +1,5 @@
 #!/bin/bash
-# Finish the unsigned Docker artifacts. The server signs this image once at startup.
+# Build one browser system and a separately signed boot partition per board.
 set -euo pipefail
 umask 022
 : "${SIGNAGE_ORIGIN:?Set SIGNAGE_ORIGIN as a Docker build argument}"
@@ -7,6 +7,16 @@ umask 022
 for pkg in /debs/*.deb; do dpkg-deb -x "$pkg" /target; done
 ./image/rootfs.sh /target
 ./image/configure.sh /target /out/boot /firmware
-./image/initramfs.sh /target "$(cat /kernel-version)" /firmware/system.txt /firmware/kiosk.gz
-./pack.sh /firmware /out/boot --unsigned
-sha256sum /out/boot/boot.img | cut -d' ' -f1 >/out/boot.sha256
+for board in pi5 pi4; do
+    boot=/firmware/$board
+    dist=/out/boot
+    marker=/out/boot.sha256
+    if [[ $board == pi4 ]]; then
+        dist=/out/boot/pi4
+        marker=/out/pi4.sha256
+        mkdir -p "$dist"
+    fi
+    ./image/initramfs.sh /target "$(cat "$boot.version")" "$boot/system.txt" "$boot/kiosk.gz"
+    ./pack.sh "$boot" "$dist" --unsigned
+    sha256sum "$dist/boot.img" | cut -d' ' -f1 >"$marker"
+done

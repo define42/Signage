@@ -3,6 +3,7 @@
 import argparse
 import contextlib
 import functools
+import hashlib
 import http.client
 import http.server
 import os
@@ -43,7 +44,8 @@ def serve(base, container):
     write_page(public, "custom", "Custom test page")
     if not container:
         write_page(public, "screen/1", "Plain server fixture")
-        shutil.copytree(base / "boot", public / "pi5")
+        shutil.copytree(base / "boot", public / "pi5", ignore=shutil.ignore_patterns("pi4"))
+        shutil.copytree(base / "boot/pi4", public / "pi4")
         handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=public)
         with http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:
             configure(base, server.server_port)
@@ -71,7 +73,7 @@ def serve(base, container):
         sp.run(compose + ["down", "--rmi", "local"], cwd=base, env=env, check=True)
 
 
-def check_web(port, image_size, public):
+def check_web(port, releases, public):
     conn = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
     host = f"signage-test.invalid:{port}"
 
@@ -98,41 +100,68 @@ def check_web(port, image_size, public):
     assert "Override test page" in get("/screen/1/")
     assert "Screen 2" in get("/screen/2/")
 
-    conn.request("GET", "/pi5/boot.img", headers={"Accept-Encoding": "gzip"})
-    image = conn.getresponse()
-    assert image.status == 200, image.status
-    assert image.headers["Cache-Control"] == "no-store"
-    assert image.headers["Content-Length"] == str(image_size)
-    assert "Content-Encoding" not in image.headers
-    assert len(image.read()) == image_size
+    for model, release in releases.items():
+        image_size = (release / "boot.img").stat().st_size
+        conn.request("GET", f"/pi{model}/boot.img", headers={"Accept-Encoding": "gzip"})
+        image = conn.getresponse()
+        assert image.status == 200, image.status
+        assert image.headers["Cache-Control"] == "no-store"
+        assert image.headers["Content-Length"] == str(image_size)
+        assert "Content-Encoding" not in image.headers
+        assert len(image.read()) == image_size
+
+        other = 4 if model == 5 else 5
+        system = next(release.glob("system-*.squashfs"))
+        for path in (f"/pi{other}/{system.name}", f"/pi{other}/pi{model}/boot.img"):
+            conn.request("GET", path)
+            response = conn.getresponse()
+            assert response.status == 404, (path, response.status)
+            response.read()
     conn.close()
+
+
+def pack(base, keys, model):
+    stage = base / f"stage-{model}"
+    (stage / "overlays").mkdir(parents=True)
+    dist = base / "boot" if model == 5 else base / "boot/pi4"
+    dist.mkdir()
+    dist.chmod(0o755)
+    kernel = "kernel_2712.img" if model == 5 else "kernel8.img"
+    files = ("config.txt", kernel, "overlays/overlay_map.dtb", "kiosk.gz")
+    fixture = f"Pi {model} fixture".encode()
+    for name in files:
+        (stage / name).write_bytes(fixture)
+    system = f"Pi {model} system".encode()
+    release_id = hashlib.sha256(system).hexdigest()[:16]
+    (dist / f"system-{release_id}.squashfs").write_bytes(system)
+    sp.check_call([src / "pack.sh", stage, dist, keys])
+    sp.check_call(["fsck.fat", "-n", dist / "boot.img"])
+    for name in files:
+        assert sp.check_output(["mtype", "-i", dist / "boot.img", "::/" + name]) == fixture
+    return dist
 
 
 def main(container):
     with tempfile.TemporaryDirectory() as work:
         base = Path(work)
-        stage, keys, dist = (base / x for x in ["stage", "private", "boot"])
-        for directory in (stage, keys, dist, stage / "overlays"):
-            directory.mkdir()
-        dist.chmod(0o755)
-        files = ("config.txt", "kernel_2712.img", "overlays/overlay_map.dtb", "kiosk.gz")
-        for name in files:
-            (stage / name).write_bytes(b"fixture")
-        (dist / "system-0123456789abcdef.squashfs").write_bytes(b"test system image")
+        keys = base / "private"
+        keys.mkdir()
         sp.check_call(["openssl", "genrsa", "-out", keys / "signing.pem", "2048"])
         sp.check_call(["openssl", "pkey", "-in", keys / "signing.pem", "-pubout",
                        "-out", keys / "public.pem"])
-        sp.check_call([src / "pack.sh", stage, dist, keys])
-        sp.check_call(["fsck.fat", "-n", dist / "boot.img"])
-        for name in files:
-            assert sp.check_output(["mtype", "-i", dist / "boot.img", "::/" + name]) == b"fixture"
+        releases = {model: pack(base, keys, model) for model in (5, 4)}
         for file in ("check-server.sh", "settings.sh"):
             shutil.copy(src / file, base)
         with serve(base, container) as port:
-            sp.check_call([base / "check-server.sh", "boot"], cwd=base, env=env)
+            # An off-device invocation without a model keeps the Pi 5 URL.
+            if not Path("/proc/device-tree/model").exists():
+                sp.check_call([base / "check-server.sh", "boot"], cwd=base, env=env)
+            for model, release in releases.items():
+                sp.check_call([base / "check-server.sh", release], cwd=base,
+                              env=dict(env, SIGNAGE_PI_MODEL=str(model)))
             if container:
-                check_web(port, (dist / "boot.img").stat().st_size, base / "site")
-        print("PASS: FAT, signing, signature verification and HTTP comparison.")
+                check_web(port, releases, base / "site")
+        print("PASS: Pi 4 and Pi 5 FAT, signing, signature verification and HTTP comparison.")
 
 
 if __name__ == "__main__":
