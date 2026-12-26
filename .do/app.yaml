@@ -1,0 +1,26 @@
+name: signage
+services:
+  - name: web
+    github:
+      repo: define42/Signage
+      branch: main
+      deploy_on_push: true
+    source_dir: /
+    dockerfile_path: Dockerfile
+    http_port: 8080
+    instance_count: 1
+    instance_size_slug: apps-s-1vcpu-0.5gb
+    health_check:
+      http_path: /healthz
+    # Optionally set a public, versioned HTTPS release URL for diskless Pi boot.
+    envs:
+      - key: SIGNAGE_RELEASE_URL
+        scope: BUILD_TIME
+        value: ""
+ingress:
+  rules:
+    - component:
+        name: web
+      match:
+        path:
+          prefix: /

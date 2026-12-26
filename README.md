@@ -11,7 +11,20 @@ Boot a Raspberry Pi 5 over Ethernet and show a different full-screen Chromium pa
 
 Each browser has its own profile. The supervisor hides the cursor, disables screen blanking, waits for each page independently and restarts a browser if it exits. Profiles reset at reboot. Use pages that work without interactive sign-in.
 
-## Start the HTTP server
+## Deploy on DigitalOcean App Platform
+
+[The app spec](.do/app.yaml) builds the Dockerfile from `main` and redeploys on push. It runs one paid `apps-s-1vcpu-0.5gb` web instance on port 8080. App Platform routes the whole site to nginx and checks `/healthz`.
+
+With GitHub access configured in DigitalOcean and `doctl` authenticated, run these commands from the repository root. The second command creates the billable app.
+
+```sh
+doctl apps spec validate .do/app.yaml
+doctl apps create --spec .do/app.yaml
+```
+
+Open the app's HTTPS URL to see screen one. Both test pages are bundled in the Docker image. To serve the signed Pi files on the same origin, follow [the App Platform release steps](docs/pi-setup.md#digitalocean-app-platform). Leave `SIGNAGE_RELEASE_URL` empty for a pages-only deployment.
+
+## Start the HTTP server with Docker Compose
 
 On a host with Docker and Docker Compose v2, clone the repository and create your local configuration.
 
@@ -48,9 +61,9 @@ Use literal, unquoted `NAME=value` lines in `.env`. Copy the same settings to th
 | `SIGNAGE_OUTPUT_1`, `SIGNAGE_OUTPUT_2` | X11 output names. Defaults are `HDMI-1` and `HDMI-2`. |
 | `SIGNAGE_TIMEZONE` | Time zone of the kiosk OS, default `Etc/UTC`. |
 
-For HTTPS, terminate TLS at a reverse proxy on port 443 and forward the site to the HTTP container. The Pi checks the public certificate chain. Serve the boot files directly, without redirects, compression, authentication or browser challenges. Use plain HTTP only on a trusted network.
+App Platform terminates TLS for you. With Compose, use a reverse proxy on port 443 for HTTPS and forward the site to the HTTP container. The Pi checks the public certificate chain. Serve the boot files directly, without redirects, compression, authentication or browser challenges. Use plain HTTP only on a trusted network.
 
-### Publish content
+### Publish content with Compose
 
 - Place the public site in `SIGNAGE_CONTENT_DIR`. For the default routes, provide `screen/1/index.html` and `screen/2/index.html`. Use a dedicated public directory and keep it separate from the repository, keys and configuration.
 - Put only the generated release files in `./boot/`. nginx serves them at `/pi5/`. Give the container read access to files and traversal access to directories. Modes 0644 and 0755 work for public content.
@@ -65,6 +78,7 @@ The [tests](tests/) cover configuration, FAT packaging, signature verification, 
 
 ```sh
 python3 tests/config.py
+python3 tests/release.py
 python3 tests/packaging.py
 python3 tests/packaging.py --container
 ```

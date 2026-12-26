@@ -57,6 +57,10 @@ def serve(base, container):
 
 def check_nginx(port, image_size):
     conn = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+    conn.request("GET", "/")
+    home = conn.getresponse()
+    assert home.status == 302 and home.headers["Location"] == "/screen/1/"
+    home.read()
     for path in ("/healthz", "/screen/1/", "/screen/2/", "/custom/", "/pi5/boot.img"):
         conn.request("GET", path, headers={"Accept-Encoding": "gzip"})
         response = conn.getresponse()

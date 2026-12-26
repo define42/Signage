@@ -1,9 +1,12 @@
 FROM nginx:stable-alpine
 
+ARG SIGNAGE_RELEASE_URL=""
+COPY web/fetch-release.sh /usr/local/bin/fetch-release.sh
+RUN sh /usr/local/bin/fetch-release.sh /srv/boot
+
 COPY web/nginx.conf /etc/nginx/nginx.conf
 COPY examples/screen/ /usr/share/nginx/html/screen/
 RUN rm -f /usr/share/nginx/html/*.html \
-    && mkdir -p /srv/boot \
     && chmod 0644 /etc/nginx/nginx.conf \
     && chmod -R a+rX /usr/share/nginx/html/screen
 
