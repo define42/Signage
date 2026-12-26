@@ -64,7 +64,8 @@ KIOSK_ROOT_INFO=/kiosk-root.info chroot "$root" /usr/sbin/mkinitramfs -o /kiosk.
 MAKE_INITRAMFS
 mv "$root/kiosk.gz" "$boot/"
 lsinitramfs "$boot/kiosk.gz" >"$work/contents"
-for file in scripts/kiosk etc/kiosk-root etc/kiosk-ca.pem bin/curl bin/kiosk-sha256sum bin/ipconfig; do
+for file in scripts/kiosk etc/kiosk-root etc/kiosk-ca.pem etc/kiosk-ntp etc/kiosk-build-time \
+    bin/curl bin/kiosk-rdate bin/kiosk-sha256sum bin/ipconfig; do
     grep -Eq "^(usr/)?$file$" "$work/contents" || die "Missing $file in initramfs"
 done
 for module in overlay squashfs; do

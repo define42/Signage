@@ -11,6 +11,7 @@ install -m 0755 kiosk/{session,client,screens.py} "$root/opt/kiosk/"
 install -m 0644 kiosk/openbox.xml "$root/opt/kiosk/"
 install -m 0644 kiosk/kiosk.service "$root/etc/systemd/system/"
 printf '%s %s\n' "$OUTPUT_1" "$PAGE_1" "$OUTPUT_2" "$PAGE_2" >"$root/etc/kiosk-screens"
+printf '%s\n' "$NTP_SERVER" >"$root/etc/kiosk-ntp"
 cat >"$root/etc/systemd/network/10-kiosk.network" <<'NET'
 [Match]
 Name=eth0
@@ -30,7 +31,7 @@ systemctl --root="$root" enable systemd-networkd.service systemd-resolved.servic
     systemd-timesyncd.service kiosk.service
 systemctl --root="$root" mask getty@tty1.service apt-daily.timer apt-daily-upgrade.timer
 for file in usr/lib/xorg/Xorg usr/bin/chromium usr/bin/xinit usr/bin/dbus-run-session \
-    usr/bin/xrandr usr/bin/mcookie usr/sbin/runuser usr/sbin/mkinitramfs; do
+    usr/bin/xrandr usr/bin/mcookie usr/sbin/runuser usr/sbin/mkinitramfs usr/sbin/rdate; do
     test -x "$root/$file" || die "Missing /$file in browser system"
 done
 

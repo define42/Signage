@@ -4,7 +4,13 @@ Use a stock Raspberry Pi 5 Model B, ideally with at least 4 GB of RAM, wired Eth
 
 The Pi firmware downloads a signed FAT image containing the kernel and initramfs. The initramfs downloads a compressed Debian system and checks its SHA-256 digest against the value in the signed boot image. It mounts the system read-only with a writable layer in RAM. Allow for about 430 MiB of transfer per Pi on every cold boot. The exact size changes with package updates. The web server must be reachable at startup.
 
-For unattended HTTPS cold starts, fit the Pi 5 clock battery and set the time before the first network boot. The initial download runs before normal network time sync. The build timestamp provides a lower bound that can become too old after a certificate renewal.
+## Clock synchronization
+
+After DHCP, the initramfs sends an SNTP request directly from the Pi to `time.cloudflare.com` on UDP port 123. It sets the clock before downloading the OS so HTTPS can validate newly issued certificates. To use a trusted local NTP server, set `SIGNAGE_NTP_SERVER` to its hostname or IPv4 address at build time, then rebuild and reboot. Changing this setting alone requires no EEPROM update. The running OS continues to use `systemd-timesyncd`.
+
+The early request is unauthenticated. If DNS or NTP fails, the Pi waits at most eight seconds for synchronization and continues with the local clock or the signed build timestamp, whichever is later. It also rejects a time earlier than the build. HTTPS certificate checks remain enabled, so a stale fallback clock can prevent boot after a certificate renewal.
+
+The firmware downloads `boot.img` and `boot.sig` before this code runs. An RTC battery can help keep time through power loss and NTP outages. The initramfs cannot fix a clock problem during the earlier firmware download.
 
 ## 1. Prepare the temporary SD card
 
@@ -45,6 +51,7 @@ The Dockerfile builds the entire Pi 5 boot image and Chromium system on the stan
    | --- | --- | --- |
    | `SIGNAGE_BUILD_PI` | Build time | `1` |
    | `SIGNAGE_ORIGIN` | Build time | The same literal HTTPS origin as in `.env`. Docker builds cannot resolve `${APP_URL}`. |
+   | `SIGNAGE_NTP_SERVER` | Build time, optional | Defaults to `time.cloudflare.com`. Use a hostname or IPv4 address without a scheme or port. |
    | `SIGNAGE_RELEASE_URL` | Omit | Remove any old value. The Docker Pi build ignores this variable. |
    | `SIGNAGE_BOOT_KEY_B64` | **Run time only, encrypted** | The single line from `sudo base64 -w0 private/signing.pem` |
 

@@ -64,6 +64,7 @@ Use literal, unquoted `NAME=value` lines in `.env`. Copy the same settings to th
 | `SIGNAGE_PAGE_1`, `SIGNAGE_PAGE_2` | Paths under the same origin. Defaults are `/screen/1/` and `/screen/2/`. |
 | `SIGNAGE_OUTPUT_1`, `SIGNAGE_OUTPUT_2` | X11 output names. Defaults are `HDMI-1` and `HDMI-2`. |
 | `SIGNAGE_TIMEZONE` | Time zone of the kiosk OS, default `Etc/UTC`. |
+| `SIGNAGE_NTP_SERVER` | Hostname or IPv4 address for [early boot time synchronization](docs/pi-setup.md#clock-synchronization). Defaults to `time.cloudflare.com` on UDP port 123. |
 
 App Platform terminates TLS for you. With Compose, use a reverse proxy on port 443 for HTTPS and forward the site to the HTTP container. The Pi checks the public certificate chain. Serve the boot files directly, without redirects, compression, authentication or browser challenges. Use plain HTTP only on a trusted network.
 
@@ -72,7 +73,7 @@ App Platform terminates TLS for you. With Compose, use a reverse proxy on port 4
 - To replace a built-in page, put `screen/1/index.html` or `screen/2/index.html` under `SIGNAGE_CONTENT_DIR`. Both URL forms use that override. Removing it restores the Go template. For custom kiosk paths, provide matching files in the same public directory. Keep keys and configuration outside it.
 - Put only the generated release files in `./boot/`. The Go server serves them at `/pi5/`. Give the container read access to files and traversal access to directories. Modes 0644 and 0755 work for public content.
 - Edit mounted files in place without rebuilding the image or restarting the server. Have each page reload itself or poll for data if changes should appear on an already-open display. Re-run `docker compose up -d` after changing ports or mount paths.
-- The Pi build embeds the URLs, display assignments and time zone. Rebuild the Pi release after changing them. Changes to the boot host, protocol, port or HTTPS trust root also require an EEPROM update.
+- The Pi build embeds the URLs, display assignments, NTP server and time zone. Rebuild the Pi release after changing them. Changes to the boot host, protocol, port or HTTPS trust root also require an EEPROM update.
 
 ## Run the Go server locally
 
@@ -93,10 +94,11 @@ The [tests](tests/) cover configuration, FAT packaging, signature verification, 
 
 ```sh
 python3 tests/config.py
+tests/clock.sh
 python3 tests/release.py
 python3 tests/packaging.py
 tests/remote.sh
 python3 tests/packaging.py --container
 ```
 
-The packaging tests require Python 3, Bash, dosfstools, mtools, OpenSSL, xxd, curl and `rpi-eeprom-digest`. The Compose test also requires Docker Compose. Run `tests/docker-pi.sh` for a full networked Docker build and verification with a temporary signing key. It uses localhost port 19080 by default and downloads several hundred megabytes on a cold build. Run `python3 tests/displays.py` only in an isolated X server with two 1280 × 720 outputs named DUMMY0 and DUMMY1, Chromium, Openbox, xrandr, xset and wmctrl.
+The packaging tests require Python 3, Bash, dosfstools, mtools, OpenSSL, xxd, curl and `rpi-eeprom-digest`. The Compose test also requires Docker Compose. Run `tests/docker-pi.sh` with Docker and GNU cpio for a full networked Docker build and verification with a temporary signing key. It uses localhost port 19080 by default and downloads several hundred megabytes on a cold build. Run `python3 tests/displays.py` only in an isolated X server with two 1280 × 720 outputs named DUMMY0 and DUMMY1, Chromium, Openbox, xrandr, xset and wmctrl.

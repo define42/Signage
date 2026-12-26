@@ -8,6 +8,7 @@ kmod
 initramfs-tools-core
 klibc-utils
 busybox
+rdate
 ca-certificates
 curl
 xserver-xorg-core

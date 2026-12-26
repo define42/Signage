@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = '''
 source "$1"
 printf '%s\n' "$BOOT_BASE" "$BOOT_HOST" "$BOOT_PORT" "$PAGE_1" "$PAGE_2" \
-    "$OUTPUT_1" "$OUTPUT_2" "$TIMEZONE"
+    "$OUTPUT_1" "$OUTPUT_2" "$TIMEZONE" "$NTP_SERVER"
 '''
 
 
@@ -34,7 +34,14 @@ class ConfigTest(unittest.TestCase):
                     "http://signage.example.org:8080/pi5", "signage.example.org", "8080",
                     "http://signage.example.org:8080/screen/1/",
                     "http://signage.example.org:8080/screen/2/",
-                    "HDMI-1", "HDMI-2", "Etc/UTC"])
+                    "HDMI-1", "HDMI-2", "Etc/UTC", "time.cloudflare.com"])
+
+    def test_ntp_server(self):
+        config = "SIGNAGE_ORIGIN=https://display.example.org\nSIGNAGE_NTP_SERVER=192.0.2.1"
+        self.assertEqual(self.load(config)[-1], "192.0.2.1")
+        self.assertEqual(self.load(config, SIGNAGE_NTP_SERVER="ntp-1.lan")[-1], "ntp-1.lan")
+        for value in ("https://time.example", "ntp:123", "-o", "one two", "one..two"):
+            self.load(config, SIGNAGE_NTP_SERVER=value, valid=False)
 
     def test_explicit_port_80(self):
         values = self.load("SIGNAGE_ORIGIN=http://192.0.2.1\nSIGNAGE_HTTP_PORT=80")

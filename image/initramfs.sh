@@ -45,6 +45,7 @@ copy_elf "$lib/ld-linux-aarch64.so.1"
 ln -s aarch64-linux-gnu/ld-linux-aarch64.so.1 "$tree/usr/lib/ld-linux-aarch64.so.1"
 for bin in busybox curl kmod udevadm; do copy_elf "usr/bin/$bin"; done
 copy_elf usr/bin/sha256sum usr/bin/kiosk-sha256sum
+copy_elf usr/sbin/rdate usr/bin/kiosk-rdate
 copy_elf usr/lib/klibc/bin/ipconfig usr/bin/ipconfig
 install -m0755 "$root"/usr/lib/klibc-*.so "$tree/usr/lib/"
 for applet in sh cat mkdir ln mount umount rm nuke date sleep clear chvt reboot halt run-init; do
@@ -60,6 +61,7 @@ echo DPKG_ARCH=arm64 >"$tree/conf/arch.conf"
 echo RESUME=none >"$tree/conf/initramfs.conf"
 printf '%s\n' "${image[@]}" >"$tree/etc/kiosk-root"
 date +%s >"$tree/etc/kiosk-build-time"
+install -m0644 "$root/etc/kiosk-ntp" "$tree/etc/kiosk-ntp"
 install -m0644 "$root/etc/ssl/certs/ca-certificates.crt" "$tree/etc/kiosk-ca.pem"
 
 # udev loads drivers by modalias and moves /dev onto the final root. Trixie

@@ -5,23 +5,43 @@ mount_top() { :; }
 mount_premount() { :; }
 mount_bottom() { :; }
 
+# The signed build time is a floor even if the RTC was reset or NTP is stale.
+kiosk_sync_clock() {
+    local server minimum fallback
+    server=$1
+    minimum=$2
+    fallback=$(date +%s)
+    if [ "$fallback" -lt "$minimum" ]; then
+        fallback=$minimum
+        busybox date -s "@$fallback" >/dev/null || panic "Cannot set clock"
+    fi
+
+    echo "Synchronizing kiosk clock with $server..."
+    # Bound DNS and SNTP together. Use the packaged client (BusyBox rdate
+    # speaks a different protocol) and a numeric port without /etc/services.
+    if busybox timeout -s KILL 8 kiosk-rdate -4 -n -s -o 123 "$server" &&
+        [ "$(date +%s)" -ge "$minimum" ]; then
+        echo "Kiosk clock synchronized via NTP"
+        return 0
+    fi
+    if [ "$(date +%s)" -lt "$fallback" ]; then
+        busybox date -s "@$fallback" >/dev/null || panic "Cannot restore clock"
+    fi
+    echo "NTP unavailable or stale. Continuing with the local clock or build time." >&2
+}
+
 mountroot() {
-    local base url expected size minimum
+    local base url expected size
     base=/run/kiosk
     {
         read -r url && read -r expected && read -r size
     } </etc/kiosk-root || panic "Missing kiosk root metadata"
-    minimum=$(cat /etc/kiosk-build-time)
-    # A clock reset to the Unix epoch breaks TLS. A battery-backed RTC is
-    # still recommended to keep up with server certificate renewals.
-    if [ "$(date +%s)" -lt "$minimum" ]; then
-        busybox date -s "@$minimum" >/dev/null || panic "Cannot set clock"
-    fi
     DEVICE=eth0
     IP=dhcp
     configure_networking
     IP=
     test -s /run/net-eth0.conf || panic "No Ethernet DHCP lease"
+    kiosk_sync_clock "$(cat /etc/kiosk-ntp)" "$(cat /etc/kiosk-build-time)"
     modprobe loop || test -e /dev/loop-control || panic "Missing loop device"
     modprobe squashfs || panic "Missing squashfs"
     modprobe overlay || panic "Missing overlayfs"

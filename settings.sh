@@ -12,7 +12,7 @@ if [[ -f .env ]]; then
         key=${BASH_REMATCH[1]}
         value=${BASH_REMATCH[2]}
         case "$key" in
-            SIGNAGE_ORIGIN|SIGNAGE_HTTP_PORT|SIGNAGE_PAGE_[12]|SIGNAGE_OUTPUT_[12]|SIGNAGE_TIMEZONE)
+            SIGNAGE_ORIGIN|SIGNAGE_HTTP_PORT|SIGNAGE_PAGE_[12]|SIGNAGE_OUTPUT_[12]|SIGNAGE_TIMEZONE|SIGNAGE_NTP_SERVER)
                 if [[ ! -v $key ]]; then printf -v "$key" '%s' "$value"; fi ;;
         esac
     done <.env
@@ -51,3 +51,7 @@ OUTPUT_2=${SIGNAGE_OUTPUT_2:-HDMI-2}
 TIMEZONE=${SIGNAGE_TIMEZONE:-Etc/UTC}
 [[ $TIMEZONE =~ ^[A-Za-z0-9_+-]+(/[A-Za-z0-9_+-]+)*$ ]] ||
     config_error 'Invalid SIGNAGE_TIMEZONE.'
+NTP_SERVER=${SIGNAGE_NTP_SERVER:-time.cloudflare.com}
+label='[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?'
+[[ ${#NTP_SERVER} -le 253 && $NTP_SERVER =~ ^$label(\.$label)*$ ]] ||
+    config_error 'SIGNAGE_NTP_SERVER must be a hostname or IPv4 address without a port.'

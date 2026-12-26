@@ -12,9 +12,11 @@ cleanup() {
 trap cleanup EXIT
 cp generate-key.sh check-server.sh settings.sh "$work/"
 port=${TEST_PORT:-19080}
+ntp=${TEST_NTP_SERVER:-clock.example.org}
 # A stale website address in App Platform must never trigger the release downloader.
 docker build "$@" -t "$image" --build-arg SIGNAGE_BUILD_PI=1 \
     --build-arg SIGNAGE_RELEASE_URL=https://signage.example.org \
+    --build-arg "SIGNAGE_NTP_SERVER=$ntp" \
     --build-arg SIGNAGE_ORIGIN=http://127.0.0.1 --build-arg "SIGNAGE_HTTP_PORT=$port" .
 cd "$work"
 ./generate-key.sh
@@ -33,5 +35,8 @@ fsck.fat -n boot.img
 for file in kernel_2712.img bcm2712-rpi-5-b.dtb overlays/vc4-kms-v3d-pi5.dtbo kiosk.gz config.txt cmdline.txt; do
     mdir -i boot.img "::/$file" >/dev/null
 done
-mtype -i boot.img ::/kiosk.gz | gzip -t
+mtype -i boot.img ::/kiosk.gz | gzip -dc >kiosk.cpio
+cpio -it --quiet <kiosk.cpio >contents
+grep -qx 'usr/bin/kiosk-rdate' contents
+[[ $(cpio -i --quiet --to-stdout etc/kiosk-ntp <kiosk.cpio) == "$ntp" ]]
 echo 'PASS: Docker-built Pi system, boot partition, runtime signing and delivery.'
