@@ -7,10 +7,18 @@
 <body class="display-{{.Number}}">
   <header><span id="host">{{.Host}}</span><span>HDMI {{.HDMI}}</span></header>
   <main>
+    {{if .Message}}
+    <div class="message"><p>Screen {{.Number}}</p><h1>{{.Message}}</h1></div>
+    {{else}}
     <div><p>Display test</p><h1>Screen {{.Number}}</h1></div>
+    {{end}}
     <div class="target" aria-hidden="true"></div>
   </main>
-  <footer><span>{{.Path}}</span><output id="size"></output></footer>
+  <footer>
+    <span>{{.Path}}</span>
+    {{if .Device}}<span>Pi {{.Device}}</span>{{end}}
+    <output id="size"></output>
+  </footer>
   <script>
     function measure() {
       document.getElementById('size').textContent = innerWidth + ' × ' + innerHeight + ' px';

@@ -5,8 +5,10 @@ import contextlib
 import functools
 import http.client
 import http.server
+import json
 import os
 from pathlib import Path
+import secrets
 import shutil
 import socket
 import subprocess as sp
@@ -36,7 +38,7 @@ def write_page(public, path, text):
 
 
 @contextlib.contextmanager
-def serve(base, container):
+def serve(base, container, token):
     public = base / "site"
     public.mkdir()
     public.chmod(0o755)
@@ -62,6 +64,9 @@ def serve(base, container):
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
     configure(base, port)
+    with (base / ".env").open("a") as config:
+        config.write('SIGNAGE_DEVICES={"0123456789abcdef":{"name":"Lobby","screen1":"Welcome","screen2":"Schedule"}}\n')
+        config.write(f"SIGNAGE_INVENTORY_TOKEN={token}\n")
     compose = ["docker", "compose", "-p", f"signage-test-{port}"]
     try:
         sp.run(compose + ["up", "-d", "--build", "--wait", "--wait-timeout", "60"],
@@ -71,7 +76,7 @@ def serve(base, container):
         sp.run(compose + ["down", "--rmi", "local"], cwd=base, env=env, check=True)
 
 
-def check_web(port, image_size, public):
+def check_web(port, image_size, public, token):
     conn = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
     host = f"signage-test.invalid:{port}"
 
@@ -94,7 +99,23 @@ def check_web(port, image_size, public):
             for value in (f"Screen {number}", f"HDMI {number - 1}", host):
                 assert value in html, (path, value)
 
+    device = "0123456789abcdef"
+    assert "Welcome" in get(f"/screen1?device={device}")
+    assert "Schedule" in get(f"/screen/2/?device={device}")
+    conn.request("POST", "/api/heartbeat", f"device={device}",
+                 {"Content-Type": "application/x-www-form-urlencoded"})
+    beat = conn.getresponse()
+    assert beat.status == 204 and not beat.read()
+    conn.request("GET", "/api/devices", headers={"Authorization": f"Bearer {token}"})
+    inventory = conn.getresponse()
+    assert inventory.status == 200
+    row, = json.load(inventory)
+    assert row["device"] == device and row["name"] == "Lobby"
+    assert row["online"] and row["last_seen"]
+
     write_page(public, "screen/1", "Override test page")
+    write_page(public, f"devices/{device}/screen/1", "Lobby only")
+    assert "Lobby only" in get(f"/screen1?device={device}")
     assert "Override test page" in get("/screen/1/")
     assert "Screen 2" in get("/screen/2/")
 
@@ -128,10 +149,11 @@ def main(container):
             assert sp.check_output(["mtype", "-i", dist / "boot.img", "::/" + name]) == b"fixture"
         for file in ("check-server.sh", "settings.sh"):
             shutil.copy(src / file, base)
-        with serve(base, container) as port:
+        token = secrets.token_hex(32)
+        with serve(base, container, token) as port:
             sp.check_call([base / "check-server.sh", "boot"], cwd=base, env=env)
             if container:
-                check_web(port, (dist / "boot.img").stat().st_size, base / "site")
+                check_web(port, (dist / "boot.img").stat().st_size, base / "site", token)
         print("PASS: FAT, signing, signature verification and HTTP comparison.")
 
 

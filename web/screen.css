@@ -15,6 +15,8 @@ header, footer, main { display: flex; align-items: center; justify-content: spac
 header { padding-bottom: 3vh; border-bottom: 1px solid }
 footer { padding-top: 3vh; border-top: 1px solid; font-family: monospace }
 h1 { margin: 0 0 0 -.5vw; font-size: 13vw; letter-spacing: -.048em; font-weight: 700 }
+.message { width: 70%; overflow-wrap: anywhere }
+.message h1 { font-size: min(8vw, 13vh); text-wrap: balance }
 p { text-transform: uppercase; margin: 0 0 1vmin; font-size: 1.4vw; letter-spacing: .2em }
 .target {
   width: 26vmin; aspect-ratio: 1; border-radius: 50%;

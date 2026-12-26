@@ -14,6 +14,8 @@ services:
       http_path: /healthz
     # Enable the Pi build after setting the public origin and the encrypted
     # SIGNAGE_BOOT_KEY_B64 secret (RUN_TIME only) in the control panel.
+    # Optional RUN_TIME settings on web are SIGNAGE_DEVICES (JSON) and
+    # SIGNAGE_INVENTORY_TOKEN (encrypted, separate from the signing key).
     envs:
       - key: SIGNAGE_BUILD_PI
         scope: BUILD_TIME

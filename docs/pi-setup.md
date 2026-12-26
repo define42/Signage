@@ -36,6 +36,14 @@ nano .env
 
 Set `SIGNAGE_ORIGIN` to the server's public address without a port or path. For App Platform, use the HTTPS address of the [initial deployment](../README.md#deploy-on-digitalocean-app-platform). Keep credentials out of page URLs. Anyone can download the OS and read them.
 
+Every Pi uses the same image. To find the hardware serial before provisioning, run the following on the Pi. Keep all 16 hexadecimal digits, including leading zeroes.
+
+```sh
+tr '\0' '\n' </proc/device-tree/serial-number
+```
+
+The kiosk adds this serial to both screen URLs automatically. Leave `device` out of the configured paths. To assign messages or check online status, set the [optional runtime variables](../README.md#identify-each-pi) on the web server only. An existing kiosk needs one updated image and a reboot to start reporting its ID. Its bootloader settings can stay in place.
+
 ## 3. Build and verify the image
 
 Choose one method below. For a new App Platform deployment, use the Docker build. The alternative lets you keep the signing key offline.

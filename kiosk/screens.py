@@ -7,6 +7,43 @@ import signal
 import subprocess as sp
 import sys
 import time
+from urllib.parse import unquote_plus, urljoin, urlsplit
+
+
+def serial_number(raw):
+    value = raw.rstrip(b"\0 \t\r\n\v\f")
+    if re.fullmatch(rb"[0-9a-fA-F]{16}", value) and value != b"0" * 16:
+        return value.decode("ascii").lower()
+    return None
+
+
+def read_serial():
+    for path in ("/proc/device-tree/serial-number",
+                 "/sys/firmware/devicetree/base/serial-number"):
+        try:
+            serial = serial_number(Path(path).read_bytes())
+        except OSError:
+            continue
+        if serial:
+            return serial
+    try:
+        for line in Path("/proc/cpuinfo").read_bytes().splitlines():
+            field, sep, value = line.partition(b":")
+            if sep and field.strip() == b"Serial":
+                return serial_number(value.lstrip())
+    except OSError:
+        pass
+    return None
+
+
+def device_url(url, serial):
+    # Decode only keys so custom pages keep their original query encoding.
+    parts = urlsplit(url)
+    fields = [field for field in parts.query.split("&")
+              if field and unquote_plus(field.partition("=")[0]) != "device"]
+    if serial:
+        fields.append("device=" + serial)
+    return parts._replace(query="&".join(fields)).geturl()
 
 
 def output(*args):
@@ -72,6 +109,40 @@ def stop(proc):
             proc.wait()
 
 
+class Heartbeat:
+    """Send one bounded request per kiosk, independent of the two displays."""
+
+    def __init__(self, page, serial):
+        self.url = urljoin(page, "/api/heartbeat")
+        self.serial = serial
+        self.proc = None
+        self.next_due = 0
+
+    def tick(self):
+        if not self.serial:
+            return
+        if self.proc is not None:
+            if self.proc.poll() is None:
+                return
+            self.proc = None
+        now = time.monotonic()
+        if now < self.next_due:
+            return
+        self.next_due = now + 30
+        try:
+            # -q ignores local curl settings, including automatic redirects.
+            self.proc = sp.Popen([
+                "curl", "-q", "-fs", "--max-time", "10", "-o", "/dev/null",
+                "--data", "device=" + self.serial, self.url,
+            ])
+        except OSError:
+            print("Could not start heartbeat", file=sys.stderr)
+
+    def close(self):
+        stop(self.proc)
+        self.proc = None
+
+
 class Screen:
     def __init__(self, name, url):
         self.name = name
@@ -115,7 +186,7 @@ class Screen:
         # Probe each page independently so a late web server or clock sync
         # leaves no permanent Chromium network error at startup.
         if self.probe is None:
-            self.probe = sp.Popen(["curl", "-fsS", "--max-time", "15",
+            self.probe = sp.Popen(["curl", "-q", "-gfsS", "--max-time", "15",
                                    "-o", "/dev/null", self.url])
             return
         status = self.probe.poll()
@@ -142,10 +213,13 @@ class Screen:
 
 def main():
     config = Path(sys.argv[1] if len(sys.argv) > 1 else "/etc/kiosk-screens")
-    screens = [Screen(*row.split()) for row in config.read_text().splitlines() if row.strip()]
+    serial = read_serial()
+    rows = (row.split() for row in config.read_text().splitlines() if row.strip())
+    screens = [Screen(name, device_url(url, serial)) for name, url in rows]
     names = [s.name for s in screens]
     if len(set(names)) != 2 or len(names) != 2:
         sys.exit("Configure exactly two distinct connectors")
+    heartbeat = Heartbeat(screens[0].url, serial)
     for args in [("s", "off"), ("s", "noblank"), ("-dpms",)]:
         sp.run(["xset", *args], check=False)
     wm = sp.Popen(["openbox", "--config-file", str(Path(__file__).with_name("openbox.xml"))])
@@ -155,6 +229,7 @@ def main():
         # A cold start can take longer than a second on a diskless system.
         deadline = time.monotonic() + 30
         while wm.poll() is None:
+            heartbeat.tick()
             ready = sp.run(["wmctrl", "-lpG"], stdout=sp.DEVNULL, stderr=sp.DEVNULL, timeout=5)
             if ready.returncode == 0:
                 break
@@ -162,6 +237,7 @@ def main():
                 sys.exit("Openbox did not become ready")
             time.sleep(0.25)
         while wm.poll() is None:
+            heartbeat.tick()
             attached = connectors(names)
             if set(attached) != before or None in attached.values():
                 print("Connected outputs:", sorted(attached))
@@ -174,6 +250,7 @@ def main():
             time.sleep(2)
         sys.exit("Openbox stopped")
     finally:
+        heartbeat.close()
         for screen in screens:
             screen.close()
         stop(wm)
