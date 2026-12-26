@@ -24,7 +24,7 @@ doctl apps spec validate .do/app.yaml
 doctl apps create --spec .do/app.yaml
 ```
 
-The initial deployment serves both display pages. To have App Platform build the Pi 5 OS too, follow the [Docker build and signing steps](docs/pi-setup.md#digitalocean-app-platform). Set `SIGNAGE_BUILD_PI=1` and the public HTTPS `SIGNAGE_ORIGIN` at build time. Add `SIGNAGE_BOOT_KEY_B64` as an encrypted runtime-only secret and leave `SIGNAGE_RELEASE_URL` empty. No ARM runner or manual release upload is needed.
+The initial deployment serves both display pages. To have App Platform build the Pi 5 OS too, follow the [Docker build and signing steps](docs/pi-setup.md#digitalocean-app-platform). On the **web** component, set `SIGNAGE_BUILD_PI=1` and the public HTTPS `SIGNAGE_ORIGIN` at build time. Add `SIGNAGE_BOOT_KEY_B64` as an encrypted runtime-only secret. The Docker Pi build ignores `SIGNAGE_RELEASE_URL`. No ARM runner or manual release upload is needed.
 
 After deployment, the same Go service streams `/pi5/boot.img`, `/pi5/boot.sig` and the versioned OS image. The Pi still needs a [one-time bootloader setup](docs/pi-setup.md) with its public key and HTTPS trust root.
 

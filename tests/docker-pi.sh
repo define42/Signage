@@ -12,7 +12,9 @@ cleanup() {
 trap cleanup EXIT
 cp generate-key.sh check-server.sh settings.sh "$work/"
 port=${TEST_PORT:-19080}
+# A stale website address in App Platform must never trigger the release downloader.
 docker build "$@" -t "$image" --build-arg SIGNAGE_BUILD_PI=1 \
+    --build-arg SIGNAGE_RELEASE_URL=https://signage.example.org \
     --build-arg SIGNAGE_ORIGIN=http://127.0.0.1 --build-arg "SIGNAGE_HTTP_PORT=$port" .
 cd "$work"
 ./generate-key.sh

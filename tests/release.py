@@ -35,16 +35,26 @@ with tempfile.TemporaryDirectory() as work:
         threading.Thread(target=server.serve_forever, daemon=True).start()
         url = f"https://127.0.0.1:{server.server_port}/{src.name}"
 
-        def build(name, address, success):
+        def build(name, address, success, build_pi="0"):
             dest = base / name
+            env = dict(os.environ, SIGNAGE_BUILD_PI=build_pi,
+                       NO_PROXY="127.0.0.1", CURL_CA_BUNDLE=str(cert))
+            if address is None:
+                env.pop("SIGNAGE_RELEASE_URL", None)
+            else:
+                env["SIGNAGE_RELEASE_URL"] = address
             result = sp.run(["sh", script, dest], capture_output=True, timeout=30,
-                            env=dict(os.environ, SIGNAGE_RELEASE_URL=address,
-                                     NO_PROXY="127.0.0.1", CURL_CA_BUNDLE=str(cert)))
+                            env=env)
             assert (result.returncode == 0) == success, (name, result.stderr)
             return {p.name: p.read_bytes() for p in dest.iterdir()}
 
         try:
-            assert build("screens-only", "", True) == {}
+            for i, blank in enumerate((None, "", '""', "''")):
+                assert build(f"screens-only-{i}", blank, True) == {}
+            origin = url.rsplit("/", 1)[0]
+            assert build("pi-with-origin", origin, True, build_pi="1") == {}
+            assert build("pi-with-release", url, True, build_pi="1") == {}
+            build("origin-is-not-release", origin, False)
             assert build("full", url + "/", True) == {p.name: p.read_bytes() for p in src.iterdir()}
             build("bad-url", url.replace("https:", "http:"), False)
             build("bad-id", url + "z", False)

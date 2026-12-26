@@ -21,10 +21,6 @@ services:
       - key: SIGNAGE_ORIGIN
         scope: BUILD_TIME
         value: ""
-      # Alternative to building the Pi image, for externally signed releases.
-      - key: SIGNAGE_RELEASE_URL
-        scope: BUILD_TIME
-        value: ""
 ingress:
   rules:
     - component:

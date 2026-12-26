@@ -45,10 +45,11 @@ The Dockerfile builds the entire Pi 5 boot image and Chromium system on the stan
    | --- | --- | --- |
    | `SIGNAGE_BUILD_PI` | Build time | `1` |
    | `SIGNAGE_ORIGIN` | Build time | The same literal HTTPS origin as in `.env`. Docker builds cannot resolve `${APP_URL}`. |
-   | `SIGNAGE_RELEASE_URL` | Build time | Leave empty |
+   | `SIGNAGE_RELEASE_URL` | Omit | Remove any old value. The Docker Pi build ignores this variable. |
    | `SIGNAGE_BOOT_KEY_B64` | **Run time only, encrypted** | The single line from `sudo base64 -w0 private/signing.pem` |
 
    Run the base64 command only in a private terminal. Treat its output as the private key. Never paste it into Git, the app spec, build arguments or logs. If you customized page paths, HDMI names or time zone, set the same values as build-time variables. The container listens on 8080 and the Pi connects on HTTPS port 443.
+   If a build asks for a URL ending in `/release-<id>`, check the **web** settings even if you set the variables at app level. [Component values take precedence](https://docs.digitalocean.com/support/why-are-my-app-platform-environment-variables-not-updating/). Remove `SIGNAGE_RELEASE_URL` at both levels and confirm the component has `SIGNAGE_BUILD_PI=1`.
 3. Save and redeploy. At startup the Go server checks the packaged boot image's SHA-256, signs it once and serves `/pi5/boot.sig` from memory. It refuses to start this image with a missing or invalid key. The key stays out of the Docker build and both images. Anyone who can change the running code could access the secret or sign a new OS. Restrict write access to the app and its auto-deployed branch.
 4. On the Pi, use the commands below. The check verifies the signed boot image with the local public key, then checks the exact URL, size and digest of the downloaded OS against its signed manifest. It also checks both screen URLs.
 
@@ -79,7 +80,7 @@ Keep `SIGNAGE_BUILD_PI=0` and omit the signing secret. The Docker build can down
 2. In your app's **web** component, set the [build-time environment variable](https://docs.digitalocean.com/products/app-platform/how-to/use-environment-variables/) `SIGNAGE_RELEASE_URL` to that directory's full public URL. Use a URL without credentials or query parameters. For example, a GitHub release tagged `release-0123456789abcdef` would use `https://github.com/define42/Signage/releases/download/release-0123456789abcdef`.
 3. Save and rebuild the deployment. The build checks that the image matches the digest in its signature file and that the system checksum starts with the release ID. The Pi verifies the signature and the full system checksum during boot. Use a new release URL for each upgrade so the Docker cache cannot reuse old files. To roll back, restore the previous URL and rebuild.
 
-Keep `SIGNAGE_ORIGIN` pointed at the deployed app. The release URL is only for the Docker build. If you reapply the app spec, preserve the build variable in your local copy or set it again in the control panel. The checked-in spec starts with an empty value.
+Keep `SIGNAGE_ORIGIN` pointed at the deployed app. The release URL is only for fetching a prebuilt release. The checked-in spec omits it. If you reapply the spec, preserve the release URL in your local copy or set it again in the control panel.
 
 #### Docker Compose
 

@@ -5,7 +5,8 @@ COPY web/*.go web/screen.html web/screen.css ./web/
 RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /signage ./web
 
 FROM curlimages/curl:8.18.0 AS release
-ARG SIGNAGE_RELEASE_URL=""
+ARG SIGNAGE_BUILD_PI=0
+ARG SIGNAGE_RELEASE_URL
 COPY web/fetch-release.sh /tmp/fetch-release.sh
 RUN sh /tmp/fetch-release.sh /tmp/boot
 
@@ -14,12 +15,11 @@ RUN sh /tmp/fetch-release.sh /tmp/boot
 FROM debian:trixie-slim AS pi-packages
 WORKDIR /src
 ARG SIGNAGE_BUILD_PI=0
-ARG SIGNAGE_RELEASE_URL=""
 ENV DEBIAN_FRONTEND=noninteractive
 RUN set -eu; mkdir -p /out/boot; \
     case "$SIGNAGE_BUILD_PI" in \
         0) exit 0 ;; \
-        1) test -z "$SIGNAGE_RELEASE_URL" || { echo 'Choose a Pi build or a release URL' >&2; exit 1; } ;; \
+        1) ;; \
         *) echo 'SIGNAGE_BUILD_PI must be 0 or 1' >&2; exit 1 ;; \
     esac; \
     apt-get -o Acquire::Retries=3 update --error-on=any; \
@@ -37,6 +37,7 @@ COPY kiosk/ ./kiosk/
 COPY ramfs/kiosk ./ramfs/
 
 FROM pi-packages AS pi-image
+ARG SIGNAGE_BUILD_PI=0
 COPY image/kernel.sh ./image/
 RUN if [ "$SIGNAGE_BUILD_PI" = 1 ]; then ./image/kernel.sh /target /firmware >/kernel-version; fi
 COPY --from=pi-source /src/ ./

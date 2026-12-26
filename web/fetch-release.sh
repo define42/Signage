@@ -3,11 +3,20 @@
 set -eu
 dest=${1:?missing boot directory}
 mkdir -p "$dest"
-[ -n "${SIGNAGE_RELEASE_URL:-}" ] || exit 0
+case "${SIGNAGE_RELEASE_URL:-}" in
+    ''|'""'|"''") exit 0 ;;
+esac
+if [ "${SIGNAGE_BUILD_PI:-0}" = 1 ]; then
+    echo 'Building the Pi image in Docker. Ignoring SIGNAGE_RELEASE_URL.' >&2
+    exit 0
+fi
 url=${SIGNAGE_RELEASE_URL%/}
 case "$url" in
     https://*/release-*) ;;
-    *) echo 'Expected a public HTTPS URL ending in /release-<id>' >&2; exit 1 ;;
+    *)
+        echo 'SIGNAGE_RELEASE_URL requires a public HTTPS directory ending in /release-<id>.' >&2
+        echo 'For a Docker Pi build, remove it and set SIGNAGE_BUILD_PI=1 and SIGNAGE_ORIGIN at build time.' >&2
+        exit 1 ;;
 esac
 id=${url##*/release-}
 if [ "${#id}" != 16 ] || ! printf '%s' "$id" | grep -Eq '^[0-9a-f]{16}$'; then
