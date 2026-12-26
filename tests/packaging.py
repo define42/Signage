@@ -23,10 +23,26 @@ def configure(base, port):
         "SIGNAGE_CONTENT_DIR=./site\nSIGNAGE_PAGE_2=/custom/\n")
 
 
+def write_page(public, path, text):
+    # The container serves bind-mounted files as an unprivileged user.
+    directory = public
+    for part in path.split("/"):
+        directory = directory / part
+        directory.mkdir(exist_ok=True)
+        directory.chmod(0o755)
+    index = directory / "index.html"
+    index.write_text(f"<h1>{text}</h1>")
+    index.chmod(0o644)
+
+
 @contextlib.contextmanager
 def serve(base, container):
+    public = base / "site"
+    public.mkdir()
+    public.chmod(0o755)
+    write_page(public, "custom", "Custom test page")
     if not container:
-        public = base / "site"
+        write_page(public, "screen/1", "Plain server fixture")
         shutil.copytree(base / "boot", public / "pi5")
         handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=public)
         with http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:
@@ -38,10 +54,9 @@ def serve(base, container):
                 server.shutdown()
         return
 
-    for name in ("Dockerfile", ".dockerignore", "compose.yaml"):
+    for name in ("Dockerfile", ".dockerignore", "compose.yaml", "go.mod"):
         shutil.copy(src / name, base)
-    for name in ("web", "examples"):
-        shutil.copytree(src / name, base / name)
+    shutil.copytree(src / "web", base / "web")
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
@@ -55,21 +70,40 @@ def serve(base, container):
         sp.run(compose + ["down", "--rmi", "local"], cwd=base, env=env, check=True)
 
 
-def check_nginx(port, image_size):
+def check_web(port, image_size, public):
     conn = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+    host = f"signage-test.invalid:{port}"
+
+    def get(path):
+        conn.request("GET", path, headers={"Host": host})
+        response = conn.getresponse()
+        assert response.status == 200, (path, response.status)
+        return response.read().decode()
+
     conn.request("GET", "/")
     home = conn.getresponse()
     assert home.status == 302 and home.headers["Location"] == "/screen/1/"
     home.read()
-    for path in ("/healthz", "/screen/1/", "/screen/2/", "/custom/", "/pi5/boot.img"):
-        conn.request("GET", path, headers={"Accept-Encoding": "gzip"})
-        response = conn.getresponse()
-        assert response.status == 200, (path, response.status)
-        if path == "/pi5/boot.img":
-            assert response.headers["Cache-Control"] == "no-store"
-            assert response.headers["Content-Length"] == str(image_size)
-            assert "Content-Encoding" not in response.headers
-        response.read()
+    get("/healthz")
+    assert get("/screen/test.css").strip()
+    assert "Custom test page" in get("/custom/")
+    for number in (1, 2):
+        for path in (f"/screen/{number}/", f"/screen{number}"):
+            html = get(path)
+            for value in (f"Screen {number}", f"HDMI {number - 1}", host):
+                assert value in html, (path, value)
+
+    write_page(public, "screen/1", "Override test page")
+    assert "Override test page" in get("/screen/1/")
+    assert "Screen 2" in get("/screen/2/")
+
+    conn.request("GET", "/pi5/boot.img", headers={"Accept-Encoding": "gzip"})
+    image = conn.getresponse()
+    assert image.status == 200, image.status
+    assert image.headers["Cache-Control"] == "no-store"
+    assert image.headers["Content-Length"] == str(image_size)
+    assert "Content-Encoding" not in image.headers
+    assert len(image.read()) == image_size
     conn.close()
 
 
@@ -91,18 +125,16 @@ def main(container):
         sp.check_call(["fsck.fat", "-n", dist / "boot.img"])
         for name in files:
             assert sp.check_output(["mtype", "-i", dist / "boot.img", "::/" + name]) == b"fixture"
-        shutil.copytree(src / "examples", base / "site")
-        shutil.copytree(base / "site/screen/2", base / "site/custom")
         for file in ("check-server.sh", "settings.sh"):
             shutil.copy(src / file, base)
         with serve(base, container) as port:
             sp.check_call([base / "check-server.sh", "boot"], cwd=base, env=env)
             if container:
-                check_nginx(port, (dist / "boot.img").stat().st_size)
+                check_web(port, (dist / "boot.img").stat().st_size, base / "site")
         print("PASS: FAT, signing, signature verification and HTTP comparison.")
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--container", action="store_true", help="use Docker Compose and nginx")
+    parser.add_argument("--container", action="store_true", help="test the Go server with Docker Compose")
     main(parser.parse_args().container)

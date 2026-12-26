@@ -2,17 +2,16 @@
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Display 01 · Signage</title>
-<link rel="stylesheet" href="../test.css">
-<body class="display-1">
-  <header><span id="host">Signage</span><span>HDMI 0</span></header>
+<title>Display 0{{.Number}} · Signage</title>
+<link rel="stylesheet" href="/screen/test.css">
+<body class="display-{{.Number}}">
+  <header><span id="host">{{.Host}}</span><span>HDMI {{.HDMI}}</span></header>
   <main>
-    <div><p>Display test</p><h1>Screen 1</h1></div>
+    <div><p>Display test</p><h1>Screen {{.Number}}</h1></div>
     <div class="target" aria-hidden="true"></div>
   </main>
-  <footer><span>/screen/1/</span><output id="size"></output></footer>
+  <footer><span>{{.Path}}</span><output id="size"></output></footer>
   <script>
-    document.getElementById('host').textContent = location.host || 'Signage';
     function measure() {
       document.getElementById('size').textContent = innerWidth + ' × ' + innerHeight + ' px';
     }
