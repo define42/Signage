@@ -1,44 +1,79 @@
 # Build and boot the Pi
 
-Use a stock Raspberry Pi 5 Model B, ideally with at least 4 GB of RAM, wired Ethernet with IPv4 DHCP and DNS, two micro-HDMI cables and a suitable power supply. Keep a temporary Raspberry Pi OS Lite 64-bit SD card for building and recovery.
+Use a stock Raspberry Pi 5 Model B, ideally with at least 4 GB of RAM, wired Ethernet with IPv4 DHCP and DNS, two micro-HDMI cables and a suitable power supply. Keep a temporary Raspberry Pi OS Lite 64-bit SD card for setup and recovery.
 
-The Pi firmware downloads a signed FAT image containing the kernel and initramfs. The initramfs downloads a compressed Debian system and checks its SHA-256 digest against the value in the signed boot image. It mounts the system read-only with a writable layer in RAM. Plan for hundreds of megabytes on every cold boot. The web server must be reachable at startup.
+The Pi firmware downloads a signed FAT image containing the kernel and initramfs. The initramfs downloads a compressed Debian system and checks its SHA-256 digest against the value in the signed boot image. It mounts the system read-only with a writable layer in RAM. Allow for about 430 MiB of transfer per Pi on every cold boot. The exact size changes with package updates. The web server must be reachable at startup.
 
-For unattended HTTPS cold starts, fit the Pi 5 clock battery and set the time before building. The initial download runs before normal network time sync. The build timestamp provides a lower bound that can become too old after a certificate renewal.
+For unattended HTTPS cold starts, fit the Pi 5 clock battery and set the time before the first network boot. The initial download runs before normal network time sync. The build timestamp provides a lower bound that can become too old after a certificate renewal.
 
 ## 1. Prepare the temporary SD card
 
-Start the Pi from a fresh **Raspberry Pi OS Lite 64-bit, Debian 13 Trixie** card with at least 8 GB free. Install the build tools and reboot so the running kernel matches the boot files.
+Start the Pi from a fresh **Raspberry Pi OS Lite 64-bit, Debian 13 Trixie** card with at least 8 GB free. Install the verification and EEPROM tools, then reboot.
 
 ```sh
 sudo apt update
 sudo apt full-upgrade
-sudo apt install git mmdebstrap debian-archive-keyring squashfs-tools dosfstools mtools \
-  initramfs-tools-core rpi-eeprom python3-pycryptodome openssl xxd curl ca-certificates
+sudo apt install git mtools rpi-eeprom python3-pycryptodome openssl xxd curl ca-certificates
 sudo reboot
 ```
 
-## 2. Build the system
+## 2. Configure the Pi
 
-Clone the project on the Pi and match the server's [configuration](../README.md#configuration). For App Platform, first deploy the [pages-only app](../README.md#deploy-on-digitalocean-app-platform). Then set `SIGNAGE_ORIGIN` on the Pi to the public HTTPS address that the Pi will use, without a path or port. The internal container port stays at 8080.
+Clone the project on the temporary SD card and edit the [configuration](../README.md#configuration).
 
 ```sh
 git clone https://github.com/define42/Signage.git
 cd Signage
 cp .env.example .env
 nano .env
-sudo ./build.sh
 ```
 
-The builder uses clean ARM64 Debian packages and the Pi's kernel, modules and display overlays. It writes the release to `release-<id>/` and stores signing material in `private/`. **Back up the private directory securely. Never publish it.** Keep credentials out of page URLs because the downloaded OS contains those URLs.
+Set `SIGNAGE_ORIGIN` to the server's public address without a port or path. For App Platform, use the HTTPS address of the [initial deployment](../README.md#deploy-on-digitalocean-app-platform). Keep credentials out of page URLs. Anyone can download the OS and read them.
 
-## 3. Publish and check the release
+## 3. Build and verify the image
 
-Choose the publishing method for your server, then complete the release check below.
+Choose one method below. For a new App Platform deployment, use the Docker build. The alternative lets you keep the signing key offline.
 
 ### DigitalOcean App Platform
 
-App Platform has [temporary storage and no volume mounts](https://docs.digitalocean.com/products/app-platform/details/limits/#storage-limits). The Docker build can download the three public artifacts from a versioned HTTPS directory and package them in the image. This keeps the pages and boot files on the same public host and avoids copying files into a running instance.
+The Dockerfile builds the entire Pi 5 boot image and Chromium system on the standard AMD64 builder. It verifies Debian’s signed package index, unpacks ARM64 packages and fetches the matching kernel, drivers and device trees from Raspberry Pi’s signed repository. It then builds the SquashFS system, initramfs and FAT boot image. It needs no ARM runner, privileged mounts or separate artifact host.
+
+1. On the temporary SD card, run `sudo ./generate-key.sh`. This creates an RSA-2048 key pair or reuses the existing pair. **Back up `private/` securely**. A Pi already provisioned with a particular public key needs the matching signing key for future builds.
+2. In DigitalOcean, open the **web** component's [environment variables](https://docs.digitalocean.com/products/app-platform/how-to/use-environment-variables/). Set the following values together. The checked-in app spec intentionally starts in pages-only mode so you can get the public URL.
+
+   | Variable | Scope | Value |
+   | --- | --- | --- |
+   | `SIGNAGE_BUILD_PI` | Build time | `1` |
+   | `SIGNAGE_ORIGIN` | Build time | The same literal HTTPS origin as in `.env`. Docker builds cannot resolve `${APP_URL}`. |
+   | `SIGNAGE_RELEASE_URL` | Build time | Leave empty |
+   | `SIGNAGE_BOOT_KEY_B64` | **Run time only, encrypted** | The single line from `sudo base64 -w0 private/signing.pem` |
+
+   Run the base64 command only in a private terminal. Treat its output as the private key. Never paste it into Git, the app spec, build arguments or logs. If you customized page paths, HDMI names or time zone, set the same values as build-time variables. The container listens on 8080 and the Pi connects on HTTPS port 443.
+3. Save and redeploy. At startup the Go server checks the packaged boot image's SHA-256, signs it once and serves `/pi5/boot.sig` from memory. It refuses to start this image with a missing or invalid key. The key stays out of the Docker build and both images. Anyone who can change the running code could access the secret or sign a new OS. Restrict write access to the app and its auto-deployed branch.
+4. On the Pi, use the commands below. The check verifies the signed boot image with the local public key, then checks the exact URL, size and digest of the downloaded OS against its signed manifest. It also checks both screen URLs.
+
+```sh
+sudo ./check-server.sh --remote
+sudo ./prepare-eeprom.sh
+sudo cat private/boot.conf
+```
+
+For HTTPS, review the printed root CA and its fingerprint. Proceed to [step 4](#4-configure-the-bootloader-once) after the checks pass. Future pushes to `main` use the configured build settings. Preserve the environment settings and encrypted secret when reapplying an app spec.
+
+### Alternative build on a Pi with local signing
+
+On the temporary SD card, install the additional build tools and run the local builder.
+
+```sh
+sudo apt install mmdebstrap debian-archive-keyring squashfs-tools dosfstools initramfs-tools-core
+sudo ./build.sh
+```
+
+This uses a clean Debian ARM64 system and the running Pi's kernel, modules and overlays. It writes the signed release to `release-<id>/`. **Back up `private/` securely. Never publish it.** Choose the publishing method for your server and complete the release check below.
+
+#### App Platform with a prebuilt release
+
+Keep `SIGNAGE_BUILD_PI=0` and omit the signing secret. The Docker build can download the three public artifacts from a versioned HTTPS directory and package them in the image.
 
 1. Upload only `boot.img`, `boot.sig` and `system-<id>.squashfs` to a public HTTPS directory ending in `/release-<id>`. Use the 16 lowercase hex digits printed by the builder. A public Spaces bucket or GitHub release works. Anyone with the URL can download the files, including the URLs embedded in the OS. Keep all private material off the server.
 2. In your app's **web** component, set the [build-time environment variable](https://docs.digitalocean.com/products/app-platform/how-to/use-environment-variables/) `SIGNAGE_RELEASE_URL` to that directory's full public URL. Use a URL without credentials or query parameters. For example, a GitHub release tagged `release-0123456789abcdef` would use `https://github.com/define42/Signage/releases/download/release-0123456789abcdef`.
@@ -46,7 +81,7 @@ App Platform has [temporary storage and no volume mounts](https://docs.digitaloc
 
 Keep `SIGNAGE_ORIGIN` pointed at the deployed app. The release URL is only for the Docker build. If you reapply the app spec, preserve the build variable in your local copy or set it again in the control panel. The checked-in spec starts with an empty value.
 
-### Docker Compose
+#### Docker Compose
 
 Start the [HTTP container](../README.md#start-the-http-server-with-docker-compose) on the server. Copy the contents of the new release directory to the server's `Signage/boot/` folder. This folder is already mounted into the container. Use the actual release name printed at build time. For example, with one release on the Pi and a server checkout in the deployment user's home directory, run the following from the Pi.
 
@@ -55,7 +90,7 @@ scp release-*/system-*.squashfs deploy@server:Signage/boot/
 scp release-*/boot.img release-*/boot.sig deploy@server:Signage/boot/
 ```
 
-### Verify the release
+#### Verify the locally signed release
 
 The server should now serve these files under `/pi5/`.
 
@@ -98,7 +133,7 @@ Disconnect power once shut down, remove the SD card, connect both powered displa
 ## Maintenance and recovery
 
 - **Return to Pi OS** by powering down, reinserting the rescue SD card and starting up. If the bootloader itself needs recovery, use Raspberry Pi Imager's Pi 5 bootloader recovery utility and restore your settings.
-- **Update Chromium or the OS** by rebuilding regularly with the updated rescue SD card, the same settings and the same signing key. On App Platform, update the release URL and rebuild. With Compose, upload the new system file first and replace the matching boot image and signature together during a maintenance window. Keep the previous release for rollback. Recheck the new release, then reboot the kiosk.
+- **Update Chromium or the OS** regularly. For a Docker-built Pi, force a rebuild with the build cache cleared to refresh Debian packages and the Pi kernel. Reuse the signing key and repeat `sudo ./check-server.sh --remote`. For a locally signed release, rebuild on the updated rescue SD card and update the App Platform release URL if applicable. With Compose, upload the new system file first and replace the matching boot image and signature together during a maintenance window. Keep the previous release for rollback. Recheck the new release, then reboot the kiosk.
 - **After a stock EEPROM update** the custom key or CA may be lost. Prepare and apply the custom EEPROM again. If the web server changes its root CA, verify the new chain, archive the previous CA file and repeat steps 3 and 4.
 - **If firmware downloads fail**, check Ethernet, DHCP, DNS, HTTP response codes, the CA and the matched boot image and signature. Check App Platform runtime logs or run `docker compose logs -f web` on the server. Expect requests for both boot files followed by the versioned system file. A checksum mismatch causes a retry via reboot.
 - **If one screen stays black**, test that URL without signing in. The kiosk retries failed startup requests after ten seconds. Check both cables and display detection. Swap cables or adjust the output names in `.env` and rebuild if needed. A page that later loses its data connection should handle its own reconnect.

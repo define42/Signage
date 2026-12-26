@@ -24,7 +24,9 @@ doctl apps spec validate .do/app.yaml
 doctl apps create --spec .do/app.yaml
 ```
 
-Open the app's HTTPS URL to see screen one. Both test pages are bundled in the Docker image. To serve the signed Pi files on the same origin, follow [the App Platform release steps](docs/pi-setup.md#digitalocean-app-platform). Leave `SIGNAGE_RELEASE_URL` empty for a pages-only deployment.
+The initial deployment serves both display pages. To have App Platform build the Pi 5 OS too, follow the [Docker build and signing steps](docs/pi-setup.md#digitalocean-app-platform). Set `SIGNAGE_BUILD_PI=1` and the public HTTPS `SIGNAGE_ORIGIN` at build time. Add `SIGNAGE_BOOT_KEY_B64` as an encrypted runtime-only secret and leave `SIGNAGE_RELEASE_URL` empty. No ARM runner or manual release upload is needed.
+
+After deployment, the same Go service streams `/pi5/boot.img`, `/pi5/boot.sig` and the versioned OS image. The Pi still needs a [one-time bootloader setup](docs/pi-setup.md) with its public key and HTTPS trust root.
 
 ## Start the HTTP server with Docker Compose
 
@@ -87,13 +89,14 @@ Open [screen 1](http://localhost:8080/screen1) and [screen 2](http://localhost:8
 
 See [Pi setup and recovery](docs/pi-setup.md) for the temporary SD card, signing, release publication, firmware steps and troubleshooting. No NFS server, TFTP service or custom DHCP options are required.
 
-The [tests](tests/) cover configuration, FAT packaging, signature verification, HTTP delivery and display placement. The display supervisor has been tested with real Chromium on two virtual Xorg outputs. HTTP and HTTPS boot scripts have been exercised in an x86-64 VM using a small test OS. The full ARM64 build and physical Pi 5 boot still need hardware verification.
+The [tests](tests/) cover configuration, FAT packaging, signature verification, HTTP delivery and display placement. An ARM64 virtual machine with four Cortex-A76 cores and 4 GiB of RAM downloaded the Docker-built OS from the Go server over HTTP. Chromium loaded both pages on separate 1280 × 720 virtual displays. This test substituted a generic kernel, virtual drivers and test addresses. Separate ARM64 initramfs tests covered HTTP and HTTPS. The Pi 5 EEPROM, GPU and physical HDMI ports still need hardware verification.
 
 ```sh
 python3 tests/config.py
 python3 tests/release.py
 python3 tests/packaging.py
+tests/remote.sh
 python3 tests/packaging.py --container
 ```
 
-The packaging tests require Python 3, Bash, dosfstools, mtools, OpenSSL, xxd, curl and `rpi-eeprom-digest`. The container variant also requires Docker Compose. Run `python3 tests/displays.py` only in an isolated X server with two 1280 × 720 outputs named DUMMY0 and DUMMY1, Chromium, Openbox, xrandr, xset and wmctrl.
+The packaging tests require Python 3, Bash, dosfstools, mtools, OpenSSL, xxd, curl and `rpi-eeprom-digest`. The Compose test also requires Docker Compose. Run `tests/docker-pi.sh` for a full networked Docker build and verification with a temporary signing key. It uses localhost port 19080 by default and downloads several hundred megabytes on a cold build. Run `python3 tests/displays.py` only in an isolated X server with two 1280 × 720 outputs named DUMMY0 and DUMMY1, Chromium, Openbox, xrandr, xset and wmctrl.

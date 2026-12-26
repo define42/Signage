@@ -9,10 +9,51 @@ ARG SIGNAGE_RELEASE_URL=""
 COPY web/fetch-release.sh /tmp/fetch-release.sh
 RUN sh /tmp/fetch-release.sh /tmp/boot
 
+# Build an ARM64 diskless Pi OS with native tools on App Platform's AMD64 builder.
+# No target execution, loop devices, privileged mounts or signing keys.
+FROM debian:trixie-slim AS pi-packages
+WORKDIR /src
+ARG SIGNAGE_BUILD_PI=0
+ARG SIGNAGE_RELEASE_URL=""
+ENV DEBIAN_FRONTEND=noninteractive
+RUN set -eu; mkdir -p /out/boot; \
+    case "$SIGNAGE_BUILD_PI" in \
+        0) exit 0 ;; \
+        1) test -z "$SIGNAGE_RELEASE_URL" || { echo 'Choose a Pi build or a release URL' >&2; exit 1; } ;; \
+        *) echo 'SIGNAGE_BUILD_PI must be 0 or 1' >&2; exit 1 ;; \
+    esac; \
+    apt-get -o Acquire::Retries=3 update --error-on=any; \
+    apt-get -y --no-install-recommends install ca-certificates curl sqv kmod gawk \
+        binutils cpio systemd squashfs-tools dosfstools mtools libglib2.0-bin
+COPY image/download.sh image/packages ./image/
+RUN if [ "$SIGNAGE_BUILD_PI" = 1 ]; then ./image/download.sh /debs; fi
+
+# Copy inputs together so a VFS builder never duplicates the unpacked OS.
+FROM scratch AS pi-source
+WORKDIR /src
+COPY settings.sh pack.sh ./
+COPY image/ ./image/
+COPY kiosk/ ./kiosk/
+COPY ramfs/kiosk ./ramfs/
+
+FROM pi-packages AS pi-image
+COPY image/kernel.sh ./image/
+RUN if [ "$SIGNAGE_BUILD_PI" = 1 ]; then ./image/kernel.sh /target /firmware >/kernel-version; fi
+COPY --from=pi-source /src/ ./
+ARG SIGNAGE_ORIGIN
+ARG SIGNAGE_HTTP_PORT
+ARG SIGNAGE_PAGE_1
+ARG SIGNAGE_PAGE_2
+ARG SIGNAGE_OUTPUT_1
+ARG SIGNAGE_OUTPUT_2
+ARG SIGNAGE_TIMEZONE
+RUN if [ "$SIGNAGE_BUILD_PI" = 1 ]; then ./image/build.sh; fi
+
 FROM alpine:3.23
 WORKDIR /srv
 RUN mkdir examples
 COPY --from=release /tmp/boot/ ./boot/
+COPY --from=pi-image /out/ ./
 COPY --from=builder /signage /usr/local/bin/signage
 USER 65532:65532
 EXPOSE 8080

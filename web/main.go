@@ -27,7 +27,8 @@ var (
 )
 
 type server struct {
-	site, boot *os.Root
+	site, boot    *os.Root
+	bootSignature []byte
 }
 
 func main() {
@@ -41,10 +42,14 @@ func main() {
 		log.Fatal(err)
 	}
 	defer boot.Close()
+	sig, err := startupSignature(boot)
+	if err != nil {
+		log.Fatal(err)
+	}
 
 	srv := &http.Server{
 		Addr:              ":8080",
-		Handler:           &server{site: site, boot: boot},
+		Handler:           &server{site: site, boot: boot, bootSignature: sig},
 		ReadHeaderTimeout: 10 * time.Second,
 		IdleTimeout:       60 * time.Second,
 	}
@@ -69,6 +74,11 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	log.Printf("%s %q", r.Method, p)
 	if p == "/pi5" || strings.HasPrefix(p, "/pi5/") {
 		name := strings.TrimPrefix(p, "/pi5/")
+		if name == "boot.sig" && s.bootSignature != nil {
+			w.Header().Set("Content-Type", "application/octet-stream")
+			http.ServeContent(w, r, name, time.Time{}, bytes.NewReader(s.bootSignature))
+			return
+		}
 		if !bootName.MatchString(name) || !serveFile(w, r, s.boot, name, true) {
 			http.NotFound(w, r)
 		}

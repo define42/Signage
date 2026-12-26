@@ -152,7 +152,15 @@ def main():
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
     before = None
     try:
-        time.sleep(1)
+        # A cold start can take longer than a second on a diskless system.
+        deadline = time.monotonic() + 30
+        while wm.poll() is None:
+            ready = sp.run(["wmctrl", "-lpG"], stdout=sp.DEVNULL, stderr=sp.DEVNULL, timeout=5)
+            if ready.returncode == 0:
+                break
+            if time.monotonic() >= deadline:
+                sys.exit("Openbox did not become ready")
+            time.sleep(0.25)
         while wm.poll() is None:
             attached = connectors(names)
             if set(attached) != before or None in attached.values():

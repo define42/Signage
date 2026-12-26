@@ -1,0 +1,1 @@
+console=tty1 boot=kiosk net.ifnames=0 noresume rw panic=15 quiet loglevel=3 vt.global_cursor_default=0

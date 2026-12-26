@@ -54,9 +54,10 @@ def serve(base, container):
                 server.shutdown()
         return
 
-    for name in ("Dockerfile", ".dockerignore", "compose.yaml", "go.mod"):
+    for name in ("Dockerfile", ".dockerignore", "compose.yaml", "go.mod", "pack.sh"):
         shutil.copy(src / name, base)
-    shutil.copytree(src / "web", base / "web")
+    for name in ("web", "image", "ramfs", "kiosk"):
+        shutil.copytree(src / name, base / name)
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]

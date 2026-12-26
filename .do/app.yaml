@@ -12,8 +12,16 @@ services:
     instance_size_slug: apps-s-1vcpu-0.5gb
     health_check:
       http_path: /healthz
-    # Optionally set a public, versioned HTTPS release URL for diskless Pi boot.
+    # Enable the Pi build after setting the public origin and the encrypted
+    # SIGNAGE_BOOT_KEY_B64 secret (RUN_TIME only) in the control panel.
     envs:
+      - key: SIGNAGE_BUILD_PI
+        scope: BUILD_TIME
+        value: "0"
+      - key: SIGNAGE_ORIGIN
+        scope: BUILD_TIME
+        value: ""
+      # Alternative to building the Pi image, for externally signed releases.
       - key: SIGNAGE_RELEASE_URL
         scope: BUILD_TIME
         value: ""
