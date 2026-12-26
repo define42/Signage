@@ -1,5 +1,5 @@
 #!/bin/sh
-# App Platform builds have no Compose bind mounts. Fetch only public artifacts.
+# Fetch only public artifacts when packaging a prebuilt release.
 set -eu
 # The runtime server runs as a different user from the download stage.
 umask 022

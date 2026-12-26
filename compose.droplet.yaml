@@ -1,0 +1,52 @@
+name: signage-droplet
+
+services:
+  web:
+    build:
+      context: .
+      args:
+        SIGNAGE_BUILD_PI: "1"
+        SIGNAGE_ORIGIN: "${SIGNAGE_ORIGIN:?Set the public HTTPS origin in .env}"
+        SIGNAGE_PAGE_1: "${SIGNAGE_PAGE_1:-/screen/1/}"
+        SIGNAGE_PAGE_2: "${SIGNAGE_PAGE_2:-/screen/2/}"
+        SIGNAGE_OUTPUT_1: "${SIGNAGE_OUTPUT_1:-HDMI-1}"
+        SIGNAGE_OUTPUT_2: "${SIGNAGE_OUTPUT_2:-HDMI-2}"
+        SIGNAGE_TIMEZONE: "${SIGNAGE_TIMEZONE:-Etc/UTC}"
+        SIGNAGE_NTP_SERVER: "${SIGNAGE_NTP_SERVER:-time.cloudflare.com}"
+    environment:
+      SIGNAGE_BOOT_KEY_FILE: /run/secrets/signing.pem
+    secrets:
+      - signing.pem
+    # Keep /srv/boot from the image. Only the optional content is mounted.
+    volumes:
+      - ${SIGNAGE_CONTENT_DIR:-./examples}:/srv/examples:ro
+    read_only: true
+    restart: unless-stopped
+
+  gateway:
+    image: caddy:2-alpine
+    depends_on:
+      web:
+        condition: service_healthy
+    environment:
+      SIGNAGE_ORIGIN: "${SIGNAGE_ORIGIN:?Set the public HTTPS origin in .env}"
+      SIGNAGE_PI4_BOOT_HOST: "${SIGNAGE_PI4_BOOT_HOST:?Set the Pi 4 HTTP hostname in .env}"
+      # Always contact the Go service directly over the Compose network.
+      NO_PROXY: web,localhost,127.0.0.1
+      no_proxy: web,localhost,127.0.0.1
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    restart: unless-stopped
+
+secrets:
+  signing.pem:
+    file: ./private/droplet.pem
+
+volumes:
+  caddy_data:
+  caddy_config:

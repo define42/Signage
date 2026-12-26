@@ -11,7 +11,7 @@ ARG SIGNAGE_PI4_RELEASE_URL
 COPY web/fetch-release.sh /tmp/fetch-release.sh
 RUN sh /tmp/fetch-release.sh /tmp/boot
 
-# Build an ARM64 diskless Pi OS with native tools on App Platform's AMD64 builder.
+# Build an ARM64 diskless Pi OS with native tools on an AMD64 builder.
 # No target execution, loop devices, privileged mounts or signing keys.
 FROM debian:trixie-slim AS pi-packages
 WORKDIR /src

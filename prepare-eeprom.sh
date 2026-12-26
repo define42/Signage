@@ -9,7 +9,7 @@ source ./settings.sh
 die() { printf '%s\n' "$*" >&2; exit 1; }
 require_pi_model
 if [[ $PI_MODEL == 4 && $FIRMWARE_BASE == https://* ]]; then
-    die 'Pi 4 firmware needs HTTP for a custom server. Set SIGNAGE_PI4_BOOT_HOST to the LAN relay hostname or IPv4 address and rerun check-server.sh.'
+    die 'Pi 4 firmware needs HTTP for a custom server. Set SIGNAGE_PI4_BOOT_HOST to the HTTP server hostname or IPv4 address and rerun check-server.sh.'
 fi
 [[ -s private/public.pem ]] || die 'Missing private/public.pem. Generate the boot signing key first.'
 work=$(mktemp -d private/.eeprom.XXXXXX)

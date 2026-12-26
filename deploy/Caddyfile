@@ -1,0 +1,31 @@
+{
+	auto_https disable_redirects
+}
+
+# Pi 4 verifies the signature in firmware before it starts Linux.
+http://{$SIGNAGE_PI4_BOOT_HOST} {
+	@boot {
+		method GET HEAD
+		path /pi4/boot.img /pi4/boot.sig
+	}
+	handle @boot {
+		reverse_proxy web:8080
+	}
+	handle {
+		redir {$SIGNAGE_ORIGIN}{uri} 308
+	}
+}
+
+{$SIGNAGE_ORIGIN} {
+	# Pi 5 stores one CA in EEPROM. Keep the issuer stable across renewals.
+	tls {
+		key_type rsa2048
+		issuer acme {
+			dir https://acme-v02.api.letsencrypt.org/directory
+			preferred_chains {
+				root_common_name "ISRG Root X1"
+			}
+		}
+	}
+	reverse_proxy web:8080
+}

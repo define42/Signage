@@ -21,6 +21,8 @@ import (
 func signingFixture(t *testing.T) (*server, [sha256.Size]byte) {
 	t.Helper()
 	t.Chdir(t.TempDir())
+	t.Setenv(signingKeyEnv, "")
+	t.Setenv(signingKeyFileEnv, "")
 	s := testServer(t)
 	image := []byte("test boot image")
 	digest := sha256.Sum256(image)
@@ -102,6 +104,68 @@ func TestRejectInvalidSigningKeys(t *testing.T) {
 	}
 }
 
+func TestSigningKeyFile(t *testing.T) {
+	s, digest := signingFixture(t)
+	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatal(err)
+	}
+	der, err := x509.MarshalPKCS8PrivateKey(key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	filename := t.TempDir() + "/test.pem"
+	for _, block := range []pem.Block{
+		{Type: "RSA PRIVATE KEY", Bytes: x509.MarshalPKCS1PrivateKey(key)},
+		{Type: "PRIVATE KEY", Bytes: der},
+	} {
+		if err := os.WriteFile(filename, pem.EncodeToMemory(&block), 0600); err != nil {
+			t.Fatal(err)
+		}
+		t.Setenv(signingKeyFileEnv, filename)
+		s.bootSignatures, err = startupSignatures(s.boot)
+		if err != nil {
+			t.Fatal(err)
+		}
+		verifyBootSignature(t, s, "pi5", digest, &key.PublicKey)
+		assertSigningEnvCleared(t)
+	}
+	encoded := encodedPEM("PRIVATE KEY", der)
+	t.Setenv(signingKeyEnv, encoded)
+	t.Setenv(signingKeyFileEnv, filename)
+	if sig, err := startupSignatures(s.boot); err == nil || sig != nil ||
+		strings.Contains(err.Error(), encoded) || strings.Contains(err.Error(), filename) {
+		t.Error("conflicting signing inputs accepted or echoed")
+	}
+	assertSigningEnvCleared(t)
+}
+
+func TestRejectInvalidSigningKeyFile(t *testing.T) {
+	s, _ := signingFixture(t)
+	dir := t.TempDir()
+	const invalid = "invalid-private-key-data"
+	if err := os.WriteFile(dir+"/invalid.pem", []byte(invalid), 0600); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{dir + "/missing.pem", dir, dir + "/invalid.pem"} {
+		t.Setenv(signingKeyFileEnv, name)
+		if sig, err := startupSignatures(s.boot); err == nil || sig != nil ||
+			strings.Contains(err.Error(), invalid) || strings.Contains(err.Error(), name) {
+			t.Error("invalid signing file accepted or echoed")
+		}
+		assertSigningEnvCleared(t)
+	}
+}
+
+func assertSigningEnvCleared(t *testing.T) {
+	t.Helper()
+	for _, key := range []string{signingKeyEnv, signingKeyFileEnv} {
+		if _, ok := os.LookupEnv(key); ok {
+			t.Errorf("%s still set", key)
+		}
+	}
+}
+
 func TestDockerPi4AndPi5(t *testing.T) {
 	s, pi5 := signingFixture(t)
 	key, err := rsa.GenerateKey(rand.Reader, 2048)
@@ -169,12 +233,14 @@ func TestOptInRequiresMarkerOutsideBootMount(t *testing.T) {
 	t.Chdir(t.TempDir())
 	s := testServer(t)
 	t.Setenv(signingKeyEnv, "unused")
+	t.Setenv(signingKeyFileEnv, "nonexistent.pem")
 	if err := os.WriteFile(s.boot.Name()+"/boot.sha256", []byte("untrusted"), 0644); err != nil {
 		t.Fatal(err)
 	}
 	if sig, err := startupSignatures(s.boot); err != nil || sig != nil {
 		t.Fatal("unexpected startup signing without external marker")
 	}
+	assertSigningEnvCleared(t)
 	if err := os.WriteFile("boot.sha256", nil, 0644); err != nil {
 		t.Fatal(err)
 	}

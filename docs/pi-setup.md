@@ -9,7 +9,7 @@ The firmware downloads a signed FAT image containing the board's kernel, device 
 | Pi 4 Model B | `/pi4/` | `kernel8.img`, BCM2711 device tree, `start4.elf`, `fixup4.dat`, GENET Ethernet support |
 | Pi 5 Model B | `/pi5/` | `kernel_2712.img`, BCM2712 device trees, RP1 Ethernet support |
 
-Both boards can boot directly from the Go server using signed HTTP on a trusted LAN. For HTTPS, the [Raspberry Pi bootloader requirements](https://www.raspberrypi.com/documentation/computers/raspberry-pi.html#http-boot) limit custom CA certificates to BCM2712. The Pi 5 supports direct HTTPS boot. A Pi 4 needs an HTTP source for the initial two signed files. Use the [LAN relay](#pi-4-with-an-https-origin) for DigitalOcean.
+Both boards can boot directly from the Go server using signed HTTP on a trusted LAN. For HTTPS, the [Raspberry Pi bootloader requirements](https://www.raspberrypi.com/documentation/computers/raspberry-pi.html#http-boot) limit custom CA certificates to BCM2712. The Pi 5 supports direct HTTPS boot. A Pi 4 needs an HTTP source for the initial two signed files. The [Droplet setup](droplet.md) serves these directly on port 80. The Pi 4 verifies the image signature, synchronizes its clock and uses HTTPS for the OS and both screens.
 
 ## Clock synchronization
 
@@ -35,19 +35,27 @@ sudo reboot
 Clone the project on the temporary SD card and edit the [configuration](../README.md#configuration).
 
 ```sh
-git clone https://github.com/define42/Signage.git
+git clone --branch droplet https://github.com/define42/Signage.git
 cd Signage
-cp .env.example .env
+cp deploy/droplet.env.example .env
 nano .env
 ```
 
-Set `SIGNAGE_ORIGIN` to the server's public address without a port or path. For App Platform, use the HTTPS address of the [initial deployment](../README.md#deploy-on-digitalocean-app-platform). Keep credentials out of page URLs. Anyone can download the OS and read them.
+For a Droplet use the same hostname and display settings as the [server](droplet.md). On both models use these settings with your own hostname.
+
+```dotenv
+SIGNAGE_ORIGIN=https://signage.example.org
+SIGNAGE_PI4_BOOT_HOST=signage.example.org
+SIGNAGE_HTTP_PORT=80
+```
+
+Pi 5 ignores the Pi 4 host and uses port 443. For a trusted LAN with a plain HTTP server, start from `.env.example` instead. Keep credentials out of page URLs. Anyone can download the OS and read them.
 
 The scripts detect the board automatically. Leave `SIGNAGE_PI_MODEL` unset on the Pi. To check a release from another Linux machine with the verification tools and public key, run `SIGNAGE_PI_MODEL=4 ./check-server.sh --remote` or use `5`. Native builds and EEPROM preparation reject a model that differs from the hardware.
 
-### Pi 4 with an HTTPS origin
+### Optional relay for HTTPS-only hosting
 
-Skip this section for Pi 5 or a direct HTTP origin. For Pi 4, run a second, lightweight instance of the Go server on a computer that is already running on the Pi's LAN. Give it a stable address. One relay can serve multiple Pi 4 boards.
+Skip this section for the Droplet, Pi 5 or a direct HTTP origin. If your hosting provider forces HTTPS for all requests, run a second instance of the Go server on a computer that is already running on the Pi's LAN. Give it a stable address. One relay can serve multiple Pi 4 boards.
 
 1. On the **LAN host**, clone this repository. In its own `.env`, set the actual HTTPS origin and port as shown below. Leave the boot signing key off this machine.
 
@@ -70,27 +78,9 @@ Skip this section for Pi 5 or a direct HTTP origin. For Pi 4, run a second, ligh
 
 ## 3. Build and verify the image
 
-Choose one method below. For a new App Platform deployment, use the Docker build. The alternative lets you keep the signing key offline.
+### Docker build on the Droplet
 
-### DigitalOcean App Platform
-
-The Dockerfile builds both models on the standard AMD64 builder. It verifies Debian’s signed package index, unpacks ARM64 packages and fetches both kernels, drivers, firmware and device trees from Raspberry Pi’s signed repository. It builds one shared SquashFS system and two separate initramfs and FAT images. It needs no ARM runner, privileged mounts or separate artifact host.
-
-1. For a new deployment, run `sudo ./generate-key.sh` once. This creates an RSA-2048 key pair or reuses the existing pair. **Back up `private/` securely**. If your app already signs Pi 5 images, keep that signing key. For each additional Pi, copy just the matching `private/public.pem` to its setup checkout, then verify the release and prepare its own EEPROM. Generating a different key on every board would prevent them from sharing a deployment.
-2. In DigitalOcean, open the **web** component's [environment variables](https://docs.digitalocean.com/products/app-platform/how-to/use-environment-variables/). Set the following values together. The checked-in app spec intentionally starts in pages-only mode so you can get the public URL.
-
-   | Variable | Scope | Value |
-   | --- | --- | --- |
-   | `SIGNAGE_BUILD_PI` | Build time | `1` |
-   | `SIGNAGE_ORIGIN` | Build time | The same literal HTTPS origin as in `.env`. Docker builds cannot resolve `${APP_URL}`. |
-   | `SIGNAGE_NTP_SERVER` | Build time, optional | Defaults to `time.cloudflare.com`. Use a hostname or IPv4 address without a scheme or port. |
-   | `SIGNAGE_RELEASE_URL`, `SIGNAGE_PI4_RELEASE_URL` | Omit | Docker builds both models from source when enabled. |
-   | `SIGNAGE_BOOT_KEY_B64` | **Run time only, encrypted** | The single line from `sudo base64 -w0 private/signing.pem` |
-
-   Run the base64 command only in a private terminal. Treat its output as the private key. Never paste it into Git, the app spec, build arguments or logs. If you customized page paths, HDMI names or time zone, set the same values as build-time variables. The app container listens on 8080. Both boards fetch the OS and pages from the public HTTPS endpoint on port 443.
-   If a build asks for a URL ending in `/release-<id>`, check the **web** settings even if you set the variables at app level. [Component values take precedence](https://docs.digitalocean.com/support/why-are-my-app-platform-environment-variables-not-updating/). Remove both prebuilt release URLs at both levels and confirm the component has `SIGNAGE_BUILD_PI=1`.
-3. Save and redeploy. At startup the Go server checks both boot images against their respective SHA-256 digests, signs them separately and serves `/pi4/boot.sig` and `/pi5/boot.sig` from memory. It refuses to start this build with a missing or invalid key. The key stays out of the Docker build and OS images. Anyone who can change the running code could access the secret or sign a new OS. Restrict write access to the app and its auto-deployed branch.
-4. On the Pi, use the commands below. The check verifies the signed boot image with the local public key, then checks the exact URL, size and digest of the downloaded OS against its signed manifest. It also checks both screen URLs.
+Complete the [Droplet setup](droplet.md) first. Docker builds two kernels, two boot images and one shared OS. Both models use the same signing key. On the temporary SD card, place the matching trusted **public** key at `private/public.pem`. Keep the private key off the setup card. If the board already trusts this deployment's signing key, reuse that public key.
 
 ```sh
 sudo ./check-server.sh --remote
@@ -98,7 +88,9 @@ sudo ./prepare-eeprom.sh
 sudo cat private/boot.conf
 ```
 
-For direct Pi 5 HTTPS boot, review the printed root CA and its fingerprint. Proceed to [step 4](#4-configure-the-bootloader-once) after the checks pass. Future pushes to `main` use the configured build settings. Preserve the environment settings and encrypted secret when reapplying an app spec.
+The check verifies the signed image, the model-specific OS URL, the size and SHA-256 digest of the downloaded OS, and both screen URLs. On a Pi 4 it fetches only the initial signed pair over HTTP. On a Pi 5 it also saves the verified root CA in `private/ca.pem`. Check its issuer and fingerprint. The preparation command saves the original settings in `private/original.conf` and builds `private/pieeprom.bin` without flashing it.
+
+Proceed to [step 4](#4-configure-the-bootloader-once) after the checks pass.
 
 ### Alternative build on a Pi with local signing
 
@@ -111,15 +103,9 @@ sudo ./build.sh
 
 This builds for the detected board only, using a clean Debian ARM64 system and the running Pi's kernel, modules and overlays. It writes the signed release to `release-<id>/`. For both models, build once on each and publish the resulting releases separately. **Back up `private/` securely. Never publish it.** Choose the publishing method for your server and complete the release check below.
 
-#### App Platform with a prebuilt release
+#### Optional Docker build with prebuilt releases
 
-Keep `SIGNAGE_BUILD_PI=0` and omit the signing secret. The Docker build can download the three public artifacts from a versioned HTTPS directory and package them in the image.
-
-1. Upload only `boot.img`, `boot.sig` and `system-<id>.squashfs` to a public HTTPS directory ending in `/release-<id>`. Use the 16 lowercase hex digits printed by the builder. A public Spaces bucket or GitHub release works. Anyone with the URL can download the files, including the URLs embedded in the OS. Keep all private material off the server.
-2. In your app's **web** component, set the [build-time variable](https://docs.digitalocean.com/products/app-platform/how-to/use-environment-variables/) `SIGNAGE_RELEASE_URL` for Pi 5 or `SIGNAGE_PI4_RELEASE_URL` for Pi 4. Set both to their respective release directories to host both boards. Use a full public URL without credentials or query parameters, such as `https://github.com/define42/Signage/releases/download/release-0123456789abcdef`.
-3. Save and rebuild the deployment. The build checks that the image matches the digest in its signature file and that the system checksum starts with the release ID. The Pi verifies the signature and the full system checksum during boot. Use a new release URL for each upgrade so the Docker cache cannot reuse old files. To roll back, restore the previous URL and rebuild.
-
-Keep `SIGNAGE_ORIGIN` pointed at the deployed app. The release URLs are only for fetching prebuilt releases. The checked-in spec omits them. If you reapply the spec, preserve your release URLs in your local copy or set them again in the control panel.
+For a standalone Docker build with `SIGNAGE_BUILD_PI=0`, use the build arguments `SIGNAGE_RELEASE_URL` for Pi 5 and `SIGNAGE_PI4_RELEASE_URL` for Pi 4. Each takes a full HTTPS URL to a public directory ending in `/release-<id>` with the three artifacts listed below. Use versioned URLs without credentials or query parameters. This option uses pre-signed releases. The Droplet Compose file builds both images from source instead.
 
 #### Docker Compose
 
@@ -160,7 +146,7 @@ The check downloads and compares all three files and tests both page URLs. For d
 
 ## 4. Configure the bootloader once
 
-Use this procedure on a stock board without customer Secure Boot or custom EEPROM provisioning. Leave the OTP settings and SIGNED_BOOT alone. Always prepare the EEPROM on the target board. Never transfer a prepared binary between models. Check for `BOOT_ORDER=0xf71`, the intended host and port, and `HTTP_PATH=pi4` or `HTTP_PATH=pi5` as appropriate. For a Pi 4 with a relay, check the relay's LAN address and HTTP port. For direct Pi 5 HTTPS boot, check port 443 and the CA hash. SD boot has priority for recovery.
+Use this procedure on a stock board without customer Secure Boot or custom EEPROM provisioning. Leave the OTP settings and SIGNED_BOOT alone. Always prepare the EEPROM on the target board. Never transfer a prepared binary between models. Check for `BOOT_ORDER=0xf71`, the intended host and port, and `HTTP_PATH=pi4` or `HTTP_PATH=pi5` as appropriate. For a Pi 4 on the Droplet, check the public hostname and `HTTP_PORT=80`. For direct Pi 5 HTTPS boot, check port 443 and the CA hash. SD boot has priority for recovery.
 
 **The next step updates the bootloader.** Keep the SD card installed and maintain stable power through the reboot.
 
@@ -181,9 +167,9 @@ Disconnect power once shut down, remove the SD card, connect both powered displa
 ## Maintenance and recovery
 
 - **Return to Pi OS** by powering down, reinserting the rescue SD card and starting up. If the bootloader itself needs recovery, use Raspberry Pi Imager's bootloader recovery utility for your exact board and restore your settings.
-- **Update Chromium or the OS** regularly. For a Docker-built Pi, force a rebuild with the build cache cleared to refresh Debian packages and the Pi kernel. Reuse the signing key and repeat `sudo ./check-server.sh --remote`. For a locally signed release, rebuild on the updated rescue SD card and update the App Platform release URL if applicable. With Compose, upload the new system file first and replace the matching boot image and signature together during a maintenance window. Keep the previous release for rollback. Recheck the new release, then reboot the kiosk.
+- **Update Chromium or the OS** regularly. For a Docker-built Pi, force a rebuild with the build cache cleared to refresh Debian packages and the Pi kernel. Reuse the signing key and repeat `sudo ./check-server.sh --remote`. For a locally signed release, rebuild on the updated rescue SD card. With local Compose, upload the new system file first and replace the matching boot image and signature together during a maintenance window. Keep the previous release for rollback. Recheck the new release, then reboot the kiosk.
 - **After a stock EEPROM update** the custom key or CA may be lost. Prepare and apply the custom EEPROM again. For direct Pi 5 HTTPS boot, if the web server changes its root CA, verify the new chain, archive the previous CA file and repeat steps 3 and 4.
-- **If firmware downloads fail**, check Ethernet, DHCP, DNS, HTTP response codes, the CA and the matched boot image and signature. Check App Platform runtime logs or run `docker compose logs -f web` on the server. Expect requests for both boot files followed by the versioned system file. A checksum mismatch causes a retry via reboot.
+- **If firmware downloads fail**, check Ethernet, DHCP, DNS, HTTP response codes, the CA and the matched boot image and signature. On the Droplet, run `docker compose -f compose.droplet.yaml logs --tail 100 web gateway`. Expect requests for both boot files followed by the versioned system file. A checksum mismatch causes a retry via reboot.
 - **If one screen stays black**, test that URL without signing in. The kiosk retries failed startup requests after ten seconds. Check both cables and display detection. Swap cables or adjust the output names in `.env` and rebuild if needed. A page that later loses its data connection should handle its own reconnect.
 - Browser kiosk mode is a presentation feature. Restrict physical access to USB and the SD slot if guests can reach the device.
 

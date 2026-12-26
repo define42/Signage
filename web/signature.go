@@ -17,13 +17,18 @@ import (
 	"time"
 )
 
-const signingKeyEnv = "SIGNAGE_BOOT_KEY_B64"
+const (
+	signingKeyEnv     = "SIGNAGE_BOOT_KEY_B64"
+	signingKeyFileEnv = "SIGNAGE_BOOT_KEY_FILE"
+)
 
 // Verify both releases before signing either one. Only the signatures reach
 // the HTTP handler. Marker files live outside the boot mount.
 func startupSignatures(boot *os.Root) (map[string][]byte, error) {
 	encoded := os.Getenv(signingKeyEnv)
+	filename := os.Getenv(signingKeyFileEnv)
 	os.Unsetenv(signingKeyEnv)
+	os.Unsetenv(signingKeyFileEnv)
 	pi5, err := verifiedDigest(boot, "boot.sha256", "boot.img")
 	if err != nil {
 		return nil, err
@@ -38,12 +43,9 @@ func startupSignatures(boot *os.Root) (map[string][]byte, error) {
 		}
 		return nil, nil // Prebuilt releases supply boot.sig alongside each boot.img.
 	}
-	if encoded == "" {
-		return nil, errors.New("set " + signingKeyEnv + " as a runtime secret for this image")
-	}
-	key := parseSigningKey(encoded)
-	if key == nil {
-		return nil, errors.New(signingKeyEnv + " must contain a base64-encoded RSA-2048 private PEM key")
+	key, err := loadSigningKey(encoded, filename)
+	if err != nil {
+		return nil, err
 	}
 	signatures := make(map[string][]byte)
 	for model, digest := range map[string][]byte{"pi5": pi5, "pi4": pi4} {
@@ -101,14 +103,34 @@ func verifiedDigest(boot *os.Root, marker, name string) ([]byte, error) {
 	return digest, nil
 }
 
-func parseSigningKey(encoded string) *rsa.PrivateKey {
-	raw, err := base64.StdEncoding.Strict().DecodeString(encoded)
-	if err != nil {
-		return nil
+func loadSigningKey(encoded, filename string) (*rsa.PrivateKey, error) {
+	var raw []byte
+	var err error
+	switch {
+	case encoded != "" && filename != "":
+		return nil, errors.New("set only one of " + signingKeyEnv + " and " + signingKeyFileEnv)
+	case filename != "":
+		info, statErr := os.Stat(filename)
+		if statErr != nil || !info.Mode().IsRegular() {
+			return nil, errors.New(signingKeyFileEnv + " must point to a readable PEM file")
+		}
+		raw, err = os.ReadFile(filename)
+		if err != nil {
+			return nil, errors.New("cannot read " + signingKeyFileEnv)
+		}
+	case encoded != "":
+		raw, err = base64.StdEncoding.Strict().DecodeString(encoded)
+		if err != nil {
+			return nil, errors.New(signingKeyEnv + " must contain base64-encoded PEM")
+		}
+	default:
+		return nil, errors.New("set " + signingKeyFileEnv + " or " + signingKeyEnv + " as a runtime secret for this image")
 	}
+	defer clear(raw)
+	invalidKey := errors.New("expected an RSA-2048 private PEM key for boot signing")
 	block, rest := pem.Decode(raw)
 	if block == nil || len(bytes.TrimSpace(rest)) != 0 {
-		return nil
+		return nil, invalidKey
 	}
 	var key *rsa.PrivateKey
 	switch block.Type {
@@ -120,7 +142,7 @@ func parseSigningKey(encoded string) *rsa.PrivateKey {
 		key, _ = parsed.(*rsa.PrivateKey)
 	}
 	if err != nil || key == nil || key.N.BitLen() != 2048 || key.Validate() != nil {
-		return nil
+		return nil, invalidKey
 	}
-	return key
+	return key, nil
 }

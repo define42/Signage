@@ -13,7 +13,7 @@ trap cleanup EXIT
 cp generate-key.sh check-server.sh settings.sh "$work/"
 port=${TEST_PORT:-19080}
 ntp=${TEST_NTP_SERVER:-clock.example.org}
-# A stale website address in App Platform must never trigger the release downloader.
+# A stale release setting must never trigger the release downloader.
 docker build "$@" -t "$image" --build-arg SIGNAGE_BUILD_PI=1 \
     --build-arg SIGNAGE_RELEASE_URL=https://signage.example.org \
     --build-arg SIGNAGE_PI4_RELEASE_URL=https://signage.example.org \

@@ -2,12 +2,12 @@
 
 Boot a Raspberry Pi 4 or 5 Model B over Ethernet and show a different full-screen Chromium page on each HDMI display. One Go HTTP server renders both pages and streams the signed boot files. Each Pi downloads its OS into RAM at startup and can run without an SD card after setup.
 
-| Board | Boot directory | Trusted LAN with HTTP | DigitalOcean or another HTTPS origin |
-| --- | --- | --- | --- |
-| Raspberry Pi 4 Model B | `/pi4/` | Direct | [LAN relay for the two boot files](docs/pi-setup.md#pi-4-with-an-https-origin), then direct HTTPS |
-| Raspberry Pi 5 Model B | `/pi5/` | Direct | Direct HTTPS with the trusted root certificate in EEPROM |
+[Deploy on a DigitalOcean Droplet](docs/droplet.md) to boot both models directly from the same hostname.
 
-Both use the same screen URLs. Existing Pi 5 installations keep their URLs, key and bootloader settings.
+| Board | First two files | OS and both displays |
+| --- | --- | --- |
+| Raspberry Pi 4 Model B | Signed `/pi4/boot.img` and `/pi4/boot.sig` over HTTP on port 80 | HTTPS on port 443 |
+| Raspberry Pi 5 Model B | Signed `/pi5/boot.img` and `/pi5/boot.sig` over HTTPS on port 443 | HTTPS on port 443 |
 
 ![Two virtual HDMI displays showing the included viewport test cards](docs/displays.png)
 
@@ -20,27 +20,20 @@ Both paths for each screen return HTML directly. Go renders the hostname, page p
 
 Each browser has its own profile. The supervisor hides the cursor, disables screen blanking, waits for each page independently and restarts a browser if it exits. Profiles reset at reboot. Use pages that work without interactive sign-in.
 
-## Deploy on DigitalOcean App Platform
+## Deploy on a DigitalOcean Droplet
 
-[The app spec](.do/app.yaml) builds the Dockerfile from `main` and redeploys on push. It runs one paid `apps-s-1vcpu-0.5gb` web instance on port 8080. App Platform routes the whole site to the Go server and checks `/healthz`.
+The [Droplet Compose file](compose.droplet.yaml) builds both ARM64 boot images and a single shared Debian system. The Go service on internal port 8080 signs both images with one mounted key. [Caddy](deploy/Caddyfile) manages TLS certificates and allows direct HTTP downloads of only the two Pi 4 boot files. Both boards use the same screen URLs. No LAN relay is required.
 
-With GitHub access configured in DigitalOcean and `doctl` authenticated, run these commands from the repository root. The second command creates the billable app.
-
-```sh
-doctl apps spec validate .do/app.yaml
-doctl apps create --spec .do/app.yaml
-```
-
-The initial deployment serves both display pages. To build both boot images, follow the [Docker build and signing steps](docs/pi-setup.md#digitalocean-app-platform). On the **web** component, set `SIGNAGE_BUILD_PI=1` and the public HTTPS `SIGNAGE_ORIGIN` at build time. Add `SIGNAGE_BOOT_KEY_B64` as an encrypted runtime-only secret. This mode ignores both prebuilt release URLs. No ARM runner or manual release upload is needed.
-
-The Go service signs each model's `boot.img` separately and serves the matching `boot.sig` under that model's directory. Both paths serve one shared, versioned OS file containing both sets of kernel modules. [Provision the bootloader](docs/pi-setup.md) once on each board using the same public key.
+Follow the [Droplet setup and migration guide](docs/droplet.md) to configure the hostname, install the signing key and start the services. Use [the Droplet environment template](deploy/droplet.env.example) on the server and the temporary Pi setup card. Complete [Pi setup](docs/pi-setup.md) for each board.
 
 ## Start the HTTP server with Docker Compose
+
+Use this separate setup for local testing, serving prebuilt releases or running a LAN relay. For the public server use the [Droplet guide](docs/droplet.md).
 
 On a host with Docker and Docker Compose v2, clone the repository and create your local configuration.
 
 ```sh
-git clone https://github.com/define42/Signage.git
+git clone --branch droplet https://github.com/define42/Signage.git
 cd Signage
 cp .env.example .env
 ```
@@ -66,22 +59,22 @@ Use literal, unquoted `NAME=value` lines in `.env`. Copy the shared settings to 
 | Variable | Purpose |
 | --- | --- |
 | `SIGNAGE_ORIGIN` | Required by the Pi tools. Use `http://` or `https://` and a DNS name or IPv4 address, with no path or port. |
-| `SIGNAGE_HTTP_PORT` | Published port of the HTTP container. Defaults to 8080. For plain HTTP the Pi uses this port too. |
+| `SIGNAGE_HTTP_PORT` | HTTP port for Pi firmware. The Droplet template sets 80. The local Compose server defaults to 8080. |
 | `SIGNAGE_CONTENT_DIR` | Host directory for optional static page overrides. Defaults to the empty `./examples` directory. |
 | `SIGNAGE_PAGE_1`, `SIGNAGE_PAGE_2` | Paths under the same origin. Defaults are `/screen/1/` and `/screen/2/`. |
 | `SIGNAGE_OUTPUT_1`, `SIGNAGE_OUTPUT_2` | X11 output names. Defaults are `HDMI-1` and `HDMI-2`. |
 | `SIGNAGE_TIMEZONE` | Time zone of the kiosk OS, default `Etc/UTC`. |
 | `SIGNAGE_NTP_SERVER` | Hostname or IPv4 address for [early boot time synchronization](docs/pi-setup.md#clock-synchronization). Defaults to `time.cloudflare.com` on UDP port 123. |
 | `SIGNAGE_PI_MODEL` | Optional `4` or `5` for off-board release checks. Defaults to the detected model or `5` off-board. The Docker build always builds both when enabled. |
-| `SIGNAGE_PI4_BOOT_HOST` | On a Pi 4 with an HTTPS origin, the LAN relay hostname or IPv4 address. The bootloader uses HTTP on `SIGNAGE_HTTP_PORT`. |
+| `SIGNAGE_PI4_BOOT_HOST` | On the Droplet use the same hostname as the HTTPS origin, without the scheme. Also supports a LAN relay address. |
 | `SIGNAGE_PI4_RELAY_ORIGIN` | LAN relay container only. Setting the upstream HTTPS origin switches this instance to serving only Pi 4 boot files and `/healthz`. |
 
-App Platform terminates TLS for you. With Compose, use a reverse proxy on port 443 for HTTPS and forward the site to the HTTP container. The Pi checks the public certificate chain. Serve the boot files directly, without redirects, compression, authentication or browser challenges. Use plain HTTP only on a trusted network.
+The default Compose file serves plain HTTP and is intended for a trusted network. The Droplet configuration terminates TLS in Caddy. Keep boot files free of redirects, compression, authentication and browser challenges.
 
 ### Publish content with Compose
 
 - To replace a built-in page, put `screen/1/index.html` or `screen/2/index.html` under `SIGNAGE_CONTENT_DIR`. Both URL forms use that override. Removing it restores the Go template. For custom kiosk paths, provide matching files in the same public directory. Keep keys and configuration outside it.
-- Put the three Pi 5 release files in `./boot/` and the Pi 4 release files in `./boot/pi4/`. The Go server serves them at `/pi5/` and `/pi4/` respectively. Give the container read access to files and traversal access to directories. Modes 0644 and 0755 work for public content.
+- For local Compose only, put the three Pi 5 release files in `./boot/` and the Pi 4 release files in `./boot/pi4/`. The Go server serves them at `/pi5/` and `/pi4/` respectively. Give the container read access to files and traversal access to directories. Modes 0644 and 0755 work for public content.
 - Edit mounted files in place without rebuilding the image or restarting the server. Have each page reload itself or poll for data if changes should appear on an already-open display. Re-run `docker compose up -d` after changing ports or mount paths.
 - The Pi build embeds the URLs, display assignments, NTP server and time zone. Rebuild the Pi release after changing them. Changes to the boot host, protocol, port or HTTPS trust root also require an EEPROM update.
 
@@ -111,4 +104,4 @@ tests/remote.sh
 python3 tests/packaging.py --container
 ```
 
-The packaging tests require Python 3, Bash, dosfstools, mtools, OpenSSL, xxd, curl and `rpi-eeprom-digest`. The Compose test also requires Docker Compose. Run `tests/docker-pi.sh` with Docker and GNU cpio for a full networked build. It checks both FAT images, initramfs contents, signatures and the single shared OS. It uses localhost port 19080 by default and downloads several hundred megabytes on a cold build. Run `python3 tests/displays.py` only in an isolated X server with two 1280 × 720 outputs named DUMMY0 and DUMMY1, Chromium, Openbox, xrandr, xset and wmctrl.
+The packaging tests require Python 3, Bash, dosfstools, mtools, OpenSSL, xxd, curl and `rpi-eeprom-digest`. The Compose test also requires Docker Compose. Run `tests/docker-pi.sh` with Docker and GNU cpio for a full networked build. It checks both FAT images, initramfs contents, signatures and the single shared OS. It uses localhost port 19080 by default and downloads several hundred megabytes on a cold build. Run `tests/droplet.sh` with Docker Compose v2.24.4 or newer to test the gateway on loopback with temporary keys and a private test CA. Run `python3 tests/displays.py` only in an isolated X server with two 1280 × 720 outputs named DUMMY0 and DUMMY1, Chromium, Openbox, xrandr, xset and wmctrl.

@@ -59,7 +59,7 @@ fi
 BOOT_PATH=pi$PI_MODEL
 BOOT_BASE="$origin/$BOOT_PATH"
 
-# Pi 4 firmware cannot use a custom HTTPS trust root. A local HTTP server
+# Pi 4 firmware cannot use a custom HTTPS trust root. An HTTP server
 # can supply the signed boot files while the OS and pages stay at the origin.
 FIRMWARE_BASE=$BOOT_BASE
 FIRMWARE_HOST=$BOOT_HOST
