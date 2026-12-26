@@ -58,14 +58,24 @@ func main() {
 		}
 	}
 
-	srv := &http.Server{
-		Addr:              ":8080",
+	if origin := os.Getenv("SIGNAGE_ORIGIN"); origin != "" {
+		if handler.relay != nil {
+			log.Fatal("use a separate HTTP-only instance for the Pi 4 relay")
+		}
+		log.Fatal(servePublic(handler, origin, os.Getenv("SIGNAGE_ACME_EMAIL"), os.Getenv("SIGNAGE_ACME_CA")))
+	}
+	srv := newHTTPServer(":8080", handler)
+	log.Printf("Signage listening on %s", srv.Addr)
+	log.Fatal(srv.ListenAndServe())
+}
+
+func newHTTPServer(address string, handler http.Handler) *http.Server {
+	return &http.Server{
+		Addr:              address,
 		Handler:           handler,
 		ReadHeaderTimeout: 10 * time.Second,
 		IdleTimeout:       60 * time.Second,
 	}
-	log.Printf("Signage listening on %s", srv.Addr)
-	log.Fatal(srv.ListenAndServe())
 }
 
 func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {

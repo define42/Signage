@@ -13,7 +13,7 @@ cleanup() {
 }
 trap cleanup EXIT
 unset "${!SIGNAGE_@}"
-cp -r Dockerfile .dockerignore go.mod settings.sh pack.sh generate-key.sh compose.droplet.yaml \
+cp -r Dockerfile .dockerignore go.mod go.sum settings.sh pack.sh generate-key.sh compose.droplet.yaml \
     deploy web image ramfs kiosk "$work/"
 cd "$work"
 mkdir examples
@@ -35,43 +35,84 @@ done
 # Throwaway key under a mode 0700 parent. Allow the unprivileged container to read it.
 install -m 0444 private/signing.pem private/droplet.pem
 
-# Validate production ACME settings without issuing any certificate. Use
-# Caddy's private test CA for the network test, retaining the actual routes.
-docker run --rm --network none --env-file .env \
-    -v "$PWD/deploy/Caddyfile:/etc/caddy/Caddyfile:ro" caddy:2-alpine \
-    caddy validate --config /etc/caddy/Caddyfile
-sed '/^\stls {$/,/^\s}$/c\    tls internal' deploy/Caddyfile >test.Caddyfile
-grep -qx '    tls internal' test.Caddyfile
+# Let Pebble validate HTTP-01 through the Go listener using Docker DNS.
+# Trust its directory certificate only in this test container.
+export PEBBLE_IMAGE=ghcr.io/letsencrypt/pebble:2.10.3
+(
+    id=$(docker create "$PEBBLE_IMAGE")
+    trap 'docker rm "$id" >/dev/null' EXIT
+    docker cp "$id:/test/config/pebble-config.json" pebble.json
+    docker cp "$id:/test/certs/pebble.minica.pem" pebble-ca.pem
+)
+sed -i 's/"httpPort": 5002/"httpPort": 8080/' pebble.json
 cat >test.yaml <<'YAML'
 services:
-  gateway:
-    ports: !override
-      - "127.0.0.1::80"
-      - "127.0.0.1::443"
+  pebble:
+    image: ${PEBBLE_IMAGE}
+    command: ["-config", "/test/pebble.json", "-strict"]
+    environment:
+      NO_PROXY: "*"
+      no_proxy: "*"
+      PEBBLE_VA_NOSLEEP: "1"
+      PEBBLE_WFE_NONCEREJECT: "0"
+      PEBBLE_AUTHZREUSE: "0"
     volumes:
-      - ./test.Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./pebble.json:/test/pebble.json:ro
+    ports:
+      - "127.0.0.1::15000"
+  web:
+    environment:
+      SIGNAGE_ACME_CA: https://pebble:14000/dir
+      NO_PROXY: "*"
+      no_proxy: "*"
+    volumes:
+      - ./pebble-ca.pem:/etc/ssl/certs/pebble-ca.pem:ro
+    ports: !override
+      - "127.0.0.1::8080"
+      - "127.0.0.1::8443"
+    networks:
+      default:
+        aliases: [signage.test]
 YAML
 "${compose[@]}" build web
-"${compose[@]}" up --no-build -d --wait --wait-timeout 90
-http=$("${compose[@]}" port gateway 80)
-https=$("${compose[@]}" port gateway 443)
-[[ $http == 127.0.0.1:* && $https == 127.0.0.1:* ]]
-[[ $(docker inspect -f '{{len .HostConfig.PortBindings}}' "$("${compose[@]}" ps -q web)") == 0 ]]
-for _ in {1..30}; do
-    if "${compose[@]}" exec -T gateway test -s /data/caddy/pki/authorities/local/root.crt; then break; fi
-    sleep 1
-done
-"${compose[@]}" cp gateway:/data/caddy/pki/authorities/local/root.crt ./root.crt
+"${compose[@]}" up -d pebble
+mgmt=$("${compose[@]}" port pebble 15000)
+curl -fsS --noproxy '*' --cacert pebble-ca.pem --retry 10 --retry-connrefused \
+    --connect-to "pebble:15000:$mgmt" https://pebble:15000/roots/0 -o root.crt
+
 fetch() {
     curl -fsS --noproxy '*' --cacert root.crt --connect-to "signage.test:80:$http" \
         --connect-to "signage.test:443:$https" "$@"
 }
+start_web() {
+    "${compose[@]}" up --no-build -d --force-recreate --wait --wait-timeout 90 web
+    http=$("${compose[@]}" port web 8080)
+    https=$("${compose[@]}" port web 8443)
+    [[ $http == 127.0.0.1:* && $https == 127.0.0.1:* ]]
+    # Certificate issuance is asynchronous. Wait for a trusted HTTPS response.
+    for _ in {1..60}; do
+        if [[ $(fetch --max-time 3 https://signage.test/healthz 2>/dev/null) == ok ]]; then return; fi
+        sleep 1
+    done
+    "${compose[@]}" logs --tail 50
+    return 1
+}
+fingerprint() {
+    # Firmware may omit SNI. Verify the default certificate and hostname.
+    openssl s_client -connect "$https" -tls1_2 -noservername -verify_hostname signage.test \
+        -verify_return_error -CAfile root.crt </dev/null | openssl x509 -noout -fingerprint -sha256
+}
+start_web
+leaf=$(fingerprint)
 [[ $(fetch https://signage.test/healthz) == ok ]]
 for model in 4 5; do
     protocol=https
     if [[ $model == 4 ]]; then protocol=http; fi
     for file in boot.sig boot.img; do
-        fetch "$protocol://signage.test/pi$model/$file" -o "$file"
+        url="$protocol://signage.test/pi$model/$file"
+        fetch -I "$url" -o headers
+        fetch "$url" -o "$file"
+        tr -d '\r' <headers | grep -ix "Content-Length: $(wc -c <"$file")"
     done
     rpi-eeprom-digest -k private/public.pem -i boot.img -v boot.sig
     mtype -i boot.img ::/system.txt >system.txt
@@ -79,11 +120,15 @@ for model in 4 5; do
     [[ ${image[0]} == "https://signage.test/pi$model/system-${image[1]:0:16}.squashfs" ]]
     hash=$(fetch "${image[0]}" | sha256sum)
     [[ ${hash%% *} == "${image[1]}" ]]
+    if [[ $model == 4 ]]; then shared_os=${image[1]}; fi
+    [[ ${image[1]} == "$shared_os" ]]
 done
-for path in /screen1 /screen2 /pi5/boot.img /pi4/other /pi4/system-0123456789abcdef.squashfs; do
+for path in /healthz /screen1 /screen2 /pi5/boot.img /pi4/other /pi4/system-0123456789abcdef.squashfs; do
     [[ $(fetch -o /dev/null -w '%{http_code} %{redirect_url}' "http://signage.test$path") == "308 https://signage.test$path" ]]
 done
 for n in 1 2; do
     fetch "https://signage.test/screen$n" | grep -Fq "<h1>Screen $n</h1>"
 done
-echo 'PASS: signed Pi 4 HTTP and Pi 5 HTTPS boot, shared OS, redirects and both screens.'
+start_web
+[[ $(fingerprint) == "$leaf" ]]
+echo 'PASS: HTTP-01, certificate reuse, signed Pi 4 HTTP and Pi 5 HTTPS boot, shared OS, redirects and both screens.'

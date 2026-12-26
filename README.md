@@ -1,6 +1,6 @@
 # Signage
 
-Boot a Raspberry Pi 4 or 5 Model B over Ethernet and show a different full-screen Chromium page on each HDMI display. One Go HTTP server renders both pages and streams the signed boot files. Each Pi downloads its OS into RAM at startup and can run without an SD card after setup.
+Boot a Raspberry Pi 4 or 5 Model B over Ethernet and show a different full-screen Chromium page on each HDMI display. One Go server renders both pages and streams the signed boot files. Each Pi downloads its OS into RAM at startup and can run without an SD card after setup.
 
 [Deploy on a DigitalOcean Droplet](docs/droplet.md) to boot both models directly from the same hostname.
 
@@ -22,9 +22,12 @@ Each browser has its own profile. The supervisor hides the cursor, disables scre
 
 ## Deploy on a DigitalOcean Droplet
 
-The [Droplet Compose file](compose.droplet.yaml) builds both ARM64 boot images and a single shared Debian system. The Go service on internal port 8080 signs both images with one mounted key. [Caddy](deploy/Caddyfile) manages TLS certificates and allows direct HTTP downloads of only the two Pi 4 boot files. Both boards use the same screen URLs. No LAN relay is required.
+The [Droplet Compose file](compose.droplet.yaml) builds both ARM64 boot images and a single shared Debian system. A single Go container signs both images with one mounted key and uses [CertMagic](https://github.com/caddyserver/certmagic) to obtain and renew a Let's Encrypt certificate.
 
-Follow the [Droplet setup and migration guide](docs/droplet.md) to configure the hostname, install the signing key and start the services. Use [the Droplet environment template](deploy/droplet.env.example) on the server and the temporary Pi setup card. Complete [Pi setup](docs/pi-setup.md) for each board.
+- **HTTP** on public port 80 maps to port 8080. Go accepts `GET` and `HEAD` for `/pi4/boot.img` and `/pi4/boot.sig` and handles ACME HTTP-01 challenges. All other application requests receive a 308 redirect to the configured HTTPS origin.
+- **HTTPS** on public port 443 maps to port 8443. Go serves all routes, including both OS downloads, the Pi 5 boot files, both screens and `/healthz`.
+
+Follow the [Droplet setup and migration guide](docs/droplet.md) to configure the hostname, install the signing key and start the server. Use [the Droplet environment template](deploy/droplet.env.example) on the server and the temporary Pi setup card. Complete [Pi setup](docs/pi-setup.md) for each board.
 
 ## Start the HTTP server with Docker Compose
 
@@ -59,6 +62,7 @@ Use literal, unquoted `NAME=value` lines in `.env`. Copy the shared settings to 
 | Variable | Purpose |
 | --- | --- |
 | `SIGNAGE_ORIGIN` | Required by the Pi tools. Use `http://` or `https://` and a DNS name or IPv4 address, with no path or port. |
+| `SIGNAGE_ACME_EMAIL` | Optional contact email for the Let's Encrypt account. |
 | `SIGNAGE_HTTP_PORT` | HTTP port for Pi firmware. The Droplet template sets 80. The local Compose server defaults to 8080. |
 | `SIGNAGE_CONTENT_DIR` | Host directory for optional static page overrides. Defaults to the empty `./examples` directory. |
 | `SIGNAGE_PAGE_1`, `SIGNAGE_PAGE_2` | Paths under the same origin. Defaults are `/screen/1/` and `/screen/2/`. |
@@ -69,7 +73,7 @@ Use literal, unquoted `NAME=value` lines in `.env`. Copy the shared settings to 
 | `SIGNAGE_PI4_BOOT_HOST` | On the Droplet use the same hostname as the HTTPS origin, without the scheme. Also supports a LAN relay address. |
 | `SIGNAGE_PI4_RELAY_ORIGIN` | LAN relay container only. Setting the upstream HTTPS origin switches this instance to serving only Pi 4 boot files and `/healthz`. |
 
-The default Compose file serves plain HTTP and is intended for a trusted network. The Droplet configuration terminates TLS in Caddy. Keep boot files free of redirects, compression, authentication and browser challenges.
+The Droplet passes `SIGNAGE_ORIGIN` to the Go process at runtime to enable CertMagic. This requires an HTTPS origin with a public DNS name. The local Compose file leaves it unset in the container and serves plain HTTP on a trusted network. Keep boot files free of redirects, compression, authentication and browser challenges.
 
 ### Publish content with Compose
 
@@ -80,7 +84,7 @@ The default Compose file serves plain HTTP and is intended for a trusted network
 
 ## Run the Go server locally
 
-With Go 1.24 or newer, run the following from the repository root. The server uses the standard library, listens on port 8080 and reads local files from `./examples` and `./boot`.
+With Go 1.26 or newer, run the following from the repository root with `SIGNAGE_ORIGIN` unset in your shell. The server listens on HTTP port 8080 and reads local files from `./examples` and `./boot`.
 
 ```sh
 go test ./...
@@ -104,4 +108,4 @@ tests/remote.sh
 python3 tests/packaging.py --container
 ```
 
-The packaging tests require Python 3, Bash, dosfstools, mtools, OpenSSL, xxd, curl and `rpi-eeprom-digest`. The Compose test also requires Docker Compose. Run `tests/docker-pi.sh` with Docker and GNU cpio for a full networked build. It checks both FAT images, initramfs contents, signatures and the single shared OS. It uses localhost port 19080 by default and downloads several hundred megabytes on a cold build. Run `tests/droplet.sh` with Docker Compose v2.24.4 or newer to test the gateway on loopback with temporary keys and a private test CA. Run `python3 tests/displays.py` only in an isolated X server with two 1280 × 720 outputs named DUMMY0 and DUMMY1, Chromium, Openbox, xrandr, xset and wmctrl.
+The packaging tests require Python 3, Bash, dosfstools, mtools, OpenSSL, xxd, curl and `rpi-eeprom-digest`. The Compose test also requires Docker Compose. Run `tests/docker-pi.sh` with Docker and GNU cpio for a full networked build. It checks both FAT images, initramfs contents, signatures and the single shared OS. It uses localhost port 19080 by default and downloads several hundred megabytes on a cold build. Run `tests/droplet.sh` with Docker Compose v2.24.4 or newer to test the public routes on loopback. It uses temporary signing keys and a local [Pebble](https://github.com/letsencrypt/pebble) ACME server to check issuance and certificate reuse after container replacement. Run `python3 tests/displays.py` only in an isolated X server with two 1280 × 720 outputs named DUMMY0 and DUMMY1, Chromium, Openbox, xrandr, xset and wmctrl.

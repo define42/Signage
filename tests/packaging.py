@@ -56,7 +56,7 @@ def serve(base, container):
                 server.shutdown()
         return
 
-    for name in ("Dockerfile", ".dockerignore", "compose.yaml", "go.mod", "pack.sh"):
+    for name in ("Dockerfile", ".dockerignore", "compose.yaml", "go.mod", "go.sum", "pack.sh"):
         shutil.copy(src / name, base)
     for name in ("web", "image", "ramfs", "kiosk"):
         shutil.copytree(src / name, base / name)

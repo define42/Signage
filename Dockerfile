@@ -1,6 +1,7 @@
 FROM golang:1.26-alpine AS builder
 WORKDIR /src
-COPY go.mod ./
+COPY go.mod go.sum ./
+RUN go mod download
 COPY web/*.go web/screen.html web/screen.css ./web/
 RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /signage ./web
 
@@ -54,12 +55,13 @@ RUN if [ "$SIGNAGE_BUILD_PI" = 1 ]; then ./image/build.sh; fi
 
 FROM alpine:3.23
 WORKDIR /srv
-RUN mkdir examples
+ENV XDG_DATA_HOME=/data
+RUN mkdir examples /data && chown 65532:65532 /data && chmod 0700 /data
 COPY --from=release /tmp/boot/ ./boot/
 COPY --from=pi-image /out/ ./
 COPY --from=builder /signage /usr/local/bin/signage
 USER 65532:65532
-EXPOSE 8080
+EXPOSE 8080 8443
 HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
     CMD wget -Y off -q -O /dev/null http://127.0.0.1:8080/healthz || exit 1
 ENTRYPOINT ["/usr/local/bin/signage"]
