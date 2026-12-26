@@ -14,5 +14,5 @@ chmod 0644 "$dist/boot.img"
 if [[ $keys == --unsigned ]]; then exit 0; fi
 chmod 0644 "$dist"/system-*.squashfs
 rpi-eeprom-digest -k "$keys/signing.pem" -i "$dist/boot.img" -o "$dist/boot.sig"
-rpi-eeprom-digest -k "$keys/public.pem" -i "$dist/boot.img" -v "$dist/boot.sig"
+"$(dirname -- "$0")/verify-boot.sh" "$keys/public.pem" "$dist/boot.img" "$dist/boot.sig"
 chmod 0644 "$dist/boot.sig"

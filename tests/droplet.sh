@@ -13,7 +13,7 @@ cleanup() {
 }
 trap cleanup EXIT
 unset "${!SIGNAGE_@}"
-cp -r Dockerfile .dockerignore go.mod go.sum settings.sh pack.sh generate-key.sh compose.droplet.yaml \
+cp -r Dockerfile .dockerignore go.mod go.sum settings.sh pack.sh verify-boot.sh generate-key.sh compose.droplet.yaml \
     deploy web image ramfs kiosk "$work/"
 cd "$work"
 mkdir examples
@@ -114,7 +114,7 @@ for model in 4 5; do
         fetch "$url" -o "$file"
         tr -d '\r' <headers | grep -ix "Content-Length: $(wc -c <"$file")"
     done
-    rpi-eeprom-digest -k private/public.pem -i boot.img -v boot.sig
+    ./verify-boot.sh private/public.pem boot.img boot.sig
     mtype -i boot.img ::/system.txt >system.txt
     mapfile -t image <system.txt
     [[ ${image[0]} == "https://signage.test/pi$model/system-${image[1]:0:16}.squashfs" ]]

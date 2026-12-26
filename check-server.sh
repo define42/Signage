@@ -16,10 +16,7 @@ if [[ $1 == --remote ]]; then
     trap 'rm -rf -- "$work"' EXIT
     fetch "$FIRMWARE_BASE/boot.sig" 4096 >"$work/boot.sig"
     fetch "$FIRMWARE_BASE/boot.img" $((160 * 1024 * 1024)) >"$work/boot.img"
-    rpi-eeprom-digest -k private/public.pem -i "$work/boot.img" -v "$work/boot.sig" ||
-        die 'Boot signature verification failed.'
-    digest=$(sha256sum "$work/boot.img")
-    [[ ${digest%% *} == "$(head -n 1 "$work/boot.sig")" ]] || die 'boot.img does not match boot.sig.'
+    ./verify-boot.sh private/public.pem "$work/boot.img" "$work/boot.sig"
 
     # Only open the FAT filesystem once the local key has verified its signature.
     mtype -i "$work/boot.img" ::/system.txt >"$work/system.txt"
@@ -27,7 +24,13 @@ if [[ $1 == --remote ]]; then
     [[ ${#image[@]} == 3 && ${image[1]} =~ ^[0-9a-f]{64}$ && ${image[2]} =~ ^[1-9][0-9]*$ ]] ||
         die 'Invalid signed system.txt. Expected the OS URL, SHA-256 and size in bytes.'
     url="$BOOT_BASE/system-${image[1]:0:16}.squashfs"
-    [[ ${image[0]} == "$url" ]] || die "Signed OS URL does not match $url."
+    if [[ ${image[0]} != "$url" ]]; then
+        printf 'Signed OS URL: %q\nExpected URL:  %q\n' "${image[0]}" "$url" >&2
+        if [[ $PI_MODEL == 4 && $BOOT_SCHEME == http && ${image[0]} == https://* ]]; then
+            die 'Use the HTTPS SIGNAGE_ORIGIN on the Pi 4. The two firmware requests still use HTTP.'
+        fi
+        die 'Check that SIGNAGE_ORIGIN on the Pi matches the one used to build this image.'
+    fi
 
     # Stream the OS image so temporary storage only needs to fit the boot files.
     fetch "$url" "${image[2]}" | /usr/bin/python3 -c '
@@ -51,7 +54,7 @@ else
     fi
     images=("$release"/system-*.squashfs)
     [[ ${#images[@]} == 1 && -s ${images[0]} ]] || die 'Expected exactly one OS image.'
-    rpi-eeprom-digest -k private/public.pem -i "$release/boot.img" -v "$release/boot.sig"
+    ./verify-boot.sh private/public.pem "$release/boot.img" "$release/boot.sig"
     for local_file in "$release"/boot.{sig,img}; do
         fetch "$FIRMWARE_BASE/${local_file##*/}" "$(stat -c %s "$local_file")" | cmp "$local_file" -
     done

@@ -10,7 +10,7 @@ cleanup() {
     rm -rf -- "$work"
 }
 trap cleanup EXIT
-cp generate-key.sh check-server.sh settings.sh "$work/"
+cp generate-key.sh check-server.sh verify-boot.sh settings.sh "$work/"
 port=${TEST_PORT:-19080}
 ntp=${TEST_NTP_SERVER:-clock.example.org}
 # A stale release setting must never trigger the release downloader.

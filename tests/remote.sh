@@ -4,7 +4,7 @@ set -euo pipefail
 cd -- "$(dirname -- "$0")/.."
 work=$(mktemp -d)
 trap 'if [[ -n ${server:-} ]]; then kill "$server" 2>/dev/null || true; fi; rm -rf -- "$work"' EXIT
-cp settings.sh check-server.sh "$work/"
+cp settings.sh check-server.sh verify-boot.sh "$work/"
 cd "$work"
 mkdir -p private site/{pi4,pi5} site/screen/{1,2}
 echo first >site/screen/1/index.html
@@ -27,11 +27,21 @@ for _ in {1..100}; do [[ -s port ]] && break; sleep 0.05; done
 port=$(cat port)
 origin="http://127.0.0.1:$port"
 printf 'SIGNAGE_ORIGIN=http://127.0.0.1\nSIGNAGE_HTTP_PORT=%s\nSIGNAGE_PI_MODEL=5\n' "$port" >.env
+
+# Older digest tools print usage for -v but exit successfully. Simulate this
+# only during verification so the fixtures still use the real signing tool.
+mkdir legacy
+cat >legacy/rpi-eeprom-digest <<'SH'
+#!/bin/sh
+echo 'Illegal option -v' >&2
+exit 0
+SH
+chmod +x legacy/rpi-eeprom-digest
 check() {
-    env -i PATH="$PATH" HOME="$work" NO_PROXY=127.0.0.1,localhost ./check-server.sh "$@"
+    env -i PATH="$work/legacy:$PATH" HOME="$work" NO_PROXY=127.0.0.1,localhost ./check-server.sh "$@"
 }
 reject() {
-    if check --remote >check.log 2>&1 || ! grep -Fq "$1" check.log; then
+    if check "${2:---remote}" >check.log 2>&1 || ! grep -Fq "$1" check.log; then
         cat check.log >&2
         echo "Expected failure containing $1" >&2
         exit 1
@@ -52,6 +62,12 @@ sign() {
 sign "$url" "$digest" 7
 printf 'fixture' >"site/pi5/$name"
 check --remote
+# Changing only the trusted key must fail even though all checksums match.
+mv private/public.pem private/original.pem
+openssl genrsa 2048 | openssl pkey -pubout -out private/public.pem
+reject 'Boot signature verification failed'
+reject 'Boot signature verification failed' site/pi5
+mv private/original.pem private/public.pem
 printf 'changed' >"site/pi5/$name"
 reject 'OS image SHA-256'
 printf 'fixture' >"site/pi5/$name"
@@ -75,6 +91,8 @@ img=site/pi4/boot.img
 mkfs.fat -C "$img" 2048
 sign "$url" "$digest" 7
 reject 'Signed OS URL'
+sign "https://127.0.0.1/pi4/$name" "$digest" 7
+reject 'Use the HTTPS SIGNAGE_ORIGIN'
 sign "$origin/pi4/$name" "$digest" 7
 printf 'fixture' >"site/pi4/$name"
 check --remote

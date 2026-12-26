@@ -18,6 +18,11 @@ if grep -Eq '^[[:space:]]*SIGNED_BOOT[[:space:]]*=[[:space:]]*1' "$work/current.
 fi
 firmware=$(rpi-eeprom-update -l)
 [[ -s $firmware ]] || die 'No installed EEPROM firmware found. Update the rpi-eeprom package.'
+# Pi 4 needs HTTP boot mode 7 and the 2022-03-10 HTTP_PATH fix.
+if [[ $PI_MODEL == 4 && ${firmware##*/} =~ ^pieeprom-([0-9]{4}-[0-9]{2}-[0-9]{2})\.bin$ &&
+      ${BASH_REMATCH[1]} < 2022-03-10 ]]; then
+    die "${firmware##*/} is too old for Pi 4 HTTP boot. Use a current Raspberry Pi OS setup card with updated rpi-eeprom tools."
+fi
 # rpi-eeprom-update selects a 512 KiB BCM2711 or 2 MiB BCM2712 image.
 case $PI_MODEL in
     4) expected_size=524288 ;;

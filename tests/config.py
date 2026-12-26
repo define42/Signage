@@ -122,17 +122,17 @@ class ConfigTest(unittest.TestCase):
 
 
 class EEPROMTest(unittest.TestCase):
-    def prepare(self, board, *, firmware_size=524288, error=None, **settings):
+    def prepare(self, board, *, firmware="firmware.bin", firmware_size=524288, error=None, **settings):
         with tempfile.TemporaryDirectory() as directory:
             work = Path(directory)
             fixture(work, board)
             (work / "private").mkdir()
             (work / "private/public.pem").write_text("test key")
-            with (work / "firmware.bin").open("wb") as file:
+            with (work / firmware).open("wb") as file:
                 file.truncate(firmware_size)
             scripts = {
                 "prepare-eeprom.sh": (ROOT / "prepare-eeprom.sh").read_text(),
-                "rpi-eeprom-update": '#!/bin/sh\n[ "$1" = -l ] && echo firmware.bin',
+                "rpi-eeprom-update": f'#!/bin/sh\n[ "$1" = -l ] && echo {firmware}',
                 "rpi-eeprom-config": """#!/bin/sh
 case "$#" in
     0) printf 'BOOT_UART=1\\nHTTP_CACERT_HASH=old\\nHTTP_PATH=old\\nNET_INSTALL_AT_POWER_ON=1\\n' ;;
@@ -167,6 +167,12 @@ esac
             self.prepare(board, SIGNAGE_PI_MODEL=str(9 - model), error="does not match this")
             self.prepare(board, firmware_size=2097152 if model == 4 else 524288,
                          error="EEPROM image size")
+
+    def test_pi4_http_boot_firmware(self):
+        board = "raspberrypi,4-model-b"
+        for date in ("2020-09-03", "2022-01-25", "2022-02-28"):
+            self.prepare(board, firmware=f"pieeprom-{date}.bin", error="too old for Pi 4 HTTP boot")
+        self.assertIn("HTTP_PATH=pi4", self.prepare(board, firmware="pieeprom-2022-03-10.bin"))
 
     def test_firmware_settings(self):
         board = "raspberrypi,4-model-b"

@@ -150,7 +150,7 @@ def main(container):
         sp.check_call(["openssl", "pkey", "-in", keys / "signing.pem", "-pubout",
                        "-out", keys / "public.pem"])
         releases = {model: pack(base, keys, model) for model in (5, 4)}
-        for file in ("check-server.sh", "settings.sh"):
+        for file in ("check-server.sh", "settings.sh", "verify-boot.sh"):
             shutil.copy(src / file, base)
         with serve(base, container) as port:
             # An off-device invocation without a model keeps the Pi 5 URL.
