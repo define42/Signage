@@ -29,7 +29,7 @@ Turn the first monitor **90° clockwise**, with its original top edge on the rig
 
 The Go server fetches CVEs from `cvefeed.io` over HTTPS every 10 minutes while Screen 1 is open. Kiosks share the last successful results in memory. **Cached** means the latest fetch failed and those results are still on screen.
 
-**Screen 2** shows flights over Denmark, including Bornholm, on a full-screen landscape map. Yellow aircraft point in the direction of travel. Each label shows the callsign, departure and arrival airport codes when available, then altitude in metres and ground speed in km/t. A dash means the route or speed is unknown. Where labels would overlap, the aircraft remain visible without labels.
+**Screen 2** shows flights over Denmark, including Bornholm, on a full-screen landscape map. Yellow aircraft point in the direction of travel. Small text below each aircraft shows altitude in metres and ground speed in km/t. The callsign and available departure and arrival airport codes appear beside the aircraft. A dash means the route or speed is unknown. In crowded areas, measurements take priority over route labels. Where space is tight, aircraft take turns showing their measurements every 30 seconds. Text that would cover an aircraft stays hidden.
 
 The UTC clock runs continuously. **Positions** shows the time of the last successful lookup. The server fetches a snapshot about every three minutes while the map is open. Kiosks share the result to stay within the [ADSB.lol keyless limit](https://www.adsb.lol/docs/open-data/free-adsb-api). **Cached** means the latest lookup failed and the screen is showing the previous positions. Routes are matched by callsign and can be out of date.
 

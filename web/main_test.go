@@ -57,6 +57,9 @@ func TestRenderedScreens(t *testing.T) {
 			if number == 2 && (strings.Contains(body, "<iframe") || !strings.Contains(w.Header().Get("Content-Security-Policy"), "frame-src 'none'")) {
 				t.Errorf("GET %s must render aircraft without the external map frame", path)
 			}
+			if number == 2 && strings.Index(body, "<small>") > strings.Index(body, `<div class="label">`) {
+				t.Errorf("GET %s must keep measurements with the plane, outside the route label", path)
+			}
 			if number == 2 && strings.Contains(body, "data-mount") {
 				t.Errorf("GET %s rotated screen 2", path)
 			}

@@ -12,9 +12,9 @@ function project(lat, lon, size) {
 }
 
 function view() {
-  // Fit Denmark including Bornholm, as at zoom 7.2 on a 960 × 768 screen.
+  // Fit Denmark including Bornholm and leave room beneath southern aircraft.
   const scale = Math.min(innerWidth / 960, innerHeight / 768);
-  const size = 256 * 2 ** 7.2 * scale;
+  const size = 256 * 2 ** 7.1 * scale;
   const [x, y] = project(56.15, 11.4, size);
   return {size, left: x - innerWidth / 2, top: y - innerHeight / 2};
 }
@@ -56,16 +56,16 @@ function drawAircraft() {
     const route = node.querySelector(".route");
     route.textContent = routes.get(plane.flight) || "";
     const speed = plane.speed ?? "—";
-    node.querySelector("small").textContent = `${plane.altitude} m · ${speed} km/t`;
+    const metrics = node.querySelector("small");
+    metrics.textContent = `${plane.altitude} m · ${speed} km/t`;
     aircraft.append(node);
-    markers.push({x, y, label: node.querySelector(".label"), route, flight: plane.flight});
+    markers.push({x, y, metrics, label: node.querySelector(".label"), route, flight: plane.flight});
   }
   placeLabels();
   loadRoutes();
 }
 
-// Try either side of the aircraft. In dense airspace leave the marker
-// visible even when there's no room for its label.
+// Reserve space below the aircraft for measurements before placing routes.
 function placeLabels() {
   if (!markers.length) return;
   const occupied = ["header", "footer"].map(s => document.querySelector(s).getBoundingClientRect());
@@ -73,23 +73,45 @@ function placeLabels() {
   for (const {x, y} of markers) {
     occupied.push({left: x - gap, right: x + gap, top: y - gap, bottom: y + gap});
   }
+
+  function place({x, y}, element, {width, height}, positions) {
+    for (const [dx, dy] of positions) {
+      const left = x + dx, top = y + dy, right = left + width, bottom = top + height;
+      if (left < 0 || top < 0 || right > innerWidth || bottom > innerHeight) continue;
+      if (occupied.some(b => left < b.right && right > b.left &&
+          top < b.bottom && bottom > b.top)) continue;
+      element.style.left = dx + "px";
+      element.style.top = dy + "px";
+      occupied.push({left, top, right, bottom});
+      return;
+    }
+    element.hidden = true;
+  }
+
   // Measure before moving any labels to avoid repeated layout on the Pi.
-  const sizes = markers.map(m => m.label.getBoundingClientRect());
-  markers.forEach(({x, y, label}, i) => {
-    const w = Math.ceil(sizes[i].width), h = Math.ceil(sizes[i].height);
-    for (const dx of [gap, -gap - w]) {
-      for (const dy of [-h / 2, -h, 0]) {
-        const left = x + dx, top = y + dy, right = left + w, bottom = top + h;
-        if (left < 0 || top < 0 || right > innerWidth || bottom > innerHeight) continue;
-        if (occupied.some(b => left < b.right && right > b.left &&
-            top < b.bottom && bottom > b.top)) continue;
-        label.style.left = dx + "px";
-        label.style.top = dy + "px";
-        occupied.push({left, top, right, bottom});
-        return;
+  const sizes = markers.map(m => ({
+    metrics: m.metrics.getBoundingClientRect(),
+    label: m.label.getBoundingClientRect()
+  }));
+  markers.forEach((m, i) => {
+    const rect = sizes[i].metrics;
+    // Keep the plane above its measurements even if a neighbour blocks the centre.
+    const positions = [];
+    for (const dy of [gap, gap + rect.height + 2]) {
+      for (const fraction of [.5, .25, .75, .1, .9]) {
+        const left = Math.max(0, Math.min(m.x - rect.width * fraction, innerWidth - rect.width));
+        positions.push([left - m.x, dy]);
       }
     }
-    label.hidden = true;
+    place(m, m.metrics, rect, positions);
+  });
+  markers.forEach((m, i) => {
+    const rect = sizes[i].label;
+    const {width, height} = rect;
+    place(m, m.label, rect, [
+      [gap, gap - height - 2], [-gap - width, gap - height - 2],
+      [gap, -height], [-gap - width, -height]
+    ]);
   });
 }
 
@@ -147,6 +169,14 @@ async function updateAircraft() {
       }
       drawAircraft();
     } else {
+      // Give aircraft competing for the same space a turn on the next check.
+      if (markers.some(m => m.metrics.hidden)) {
+        markers.sort((a, b) => Number(b.metrics.hidden) - Number(a.metrics.hidden));
+        for (const {metrics, label} of markers) {
+          metrics.hidden = label.hidden = false;
+        }
+        placeLabels();
+      }
       loadRoutes();
     }
   } catch {

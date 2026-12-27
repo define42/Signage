@@ -7,7 +7,7 @@
 body, h1 { margin: 0 }
 body { overflow: hidden }
 #map { opacity: .7 }
-#map img, .plane, .plane svg, .label { position: absolute }
+#map img, .plane, .plane svg, .label, .plane small { position: absolute }
 .plane { font-size: clamp(12px, 1.5vmin, 32px) }
 .plane svg {
   width: 2em;
@@ -19,7 +19,7 @@ body { overflow: hidden }
   stroke-width: .85;
   stroke-linejoin: round;
 }
-.label {
+.label, .plane small {
   background: #07121dd9;
   border-radius: .3em;
   padding: .25em .45em;
@@ -29,7 +29,7 @@ body { overflow: hidden }
 }
 .route { display: block; min-height: 1lh; min-width: 6.5em }
 .route:empty::before { content: "—"; color: #b6c8d6 }
-small { display: block; font-size: .8em; color: #ffe599; margin-top: .15em }
+.plane small { font-size: .8em; color: #ffe599 }
 footer {
   position: absolute;
   right: 0;
