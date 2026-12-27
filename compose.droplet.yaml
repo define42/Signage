@@ -14,6 +14,7 @@ services:
         SIGNAGE_TIMEZONE: "${SIGNAGE_TIMEZONE:-Etc/UTC}"
         SIGNAGE_NTP_SERVER: "${SIGNAGE_NTP_SERVER:-time.cloudflare.com}"
     environment:
+      SIGNAGE_SCREEN_1_MOUNT: "${SIGNAGE_SCREEN_1_MOUNT:-clockwise}"
       SIGNAGE_ORIGIN: "${SIGNAGE_ORIGIN:?Set the public HTTPS origin in .env}"
       SIGNAGE_ACME_EMAIL: "${SIGNAGE_ACME_EMAIL:-}"
       SIGNAGE_BOOT_KEY_FILE: /run/secrets/signing.pem

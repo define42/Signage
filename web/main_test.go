@@ -19,7 +19,7 @@ func testServer(t *testing.T) *server {
 		t.Cleanup(func() { root.Close() })
 		return root
 	}
-	return &server{site: openRoot(), boot: openRoot()}
+	return &server{site: openRoot(), boot: openRoot(), mount: "clockwise"}
 }
 
 func request(s *server, method, path string) *httptest.ResponseRecorder {
@@ -34,11 +34,12 @@ func TestRenderedScreens(t *testing.T) {
 	s := testServer(t)
 	screens := map[int][]string{
 		1: {
-			"<h1>Security briefing</h1>", "High &amp; critical", "Security incidents",
+			"<h1>CVE briefing</h1>", "CVE / CVSS", `data-mount="clockwise"`,
+			`href="/screen/briefing.css"`, `src="/screen/briefing.js"`,
 		},
 		2: {
-			"display.example.org:8080", "<h1>Screen 2</h1>", "HDMI 1",
-			`href="/screen/test.css"`,
+			"<h1>Security incidents</h1>", `aria-label="Pause scrolling"`,
+			`href="/screen/screen.css"`, `src="/screen/briefing.js"`,
 		},
 	}
 	for number, expected := range screens {
@@ -49,11 +50,11 @@ func TestRenderedScreens(t *testing.T) {
 				t.Fatalf("GET %s: %d %v", path, w.Code, w.Header())
 			}
 			body := w.Body.String()
-			if number == 1 && strings.Count(body, "<section ") != 2 {
-				t.Errorf("GET %s expected only High & critical and Security incidents", path)
+			if number == 1 && strings.Contains(body, "Security incidents") {
+				t.Errorf("GET %s included news on the CVE screen", path)
 			}
-			if number == 2 && !strings.Contains(body, "<span>"+path+"</span>") {
-				t.Errorf("GET %s missing display test path", path)
+			if number == 2 && strings.Contains(body, "data-mount") {
+				t.Errorf("GET %s rotated screen 2", path)
 			}
 			for _, text := range expected {
 				if !strings.Contains(body, text) {
@@ -64,6 +65,28 @@ func TestRenderedScreens(t *testing.T) {
 			if head.Code != http.StatusOK || head.Body.Len() != 0 || head.Header().Get("Content-Length") != fmt.Sprint(w.Body.Len()) {
 				t.Errorf("HEAD %s: %d %v", path, head.Code, head.Header())
 			}
+		}
+	}
+}
+
+func TestScreenMount(t *testing.T) {
+	s := testServer(t)
+	if _, err := screenMount("sideways"); err == nil {
+		t.Error("invalid screen mount accepted")
+	}
+	for value, want := range map[string]string{
+		"": "clockwise", "clockwise": "clockwise", "counterclockwise": "counterclockwise", "none": "none",
+	} {
+		mount, err := screenMount(value)
+		if err != nil || mount != want {
+			t.Fatalf("screenMount(%q) = %q, %v", value, mount, err)
+		}
+		s.mount = mount
+		if body := request(s, "GET", "/screen/1/").Body.String(); !strings.Contains(body, `data-mount="`+want+`"`) {
+			t.Errorf("mount %q not reflected in CVE page", want)
+		}
+		if body := request(s, "GET", "/screen1?mount=none").Body.String(); !strings.Contains(body, `data-mount="none"`) {
+			t.Error("preview should be upright")
 		}
 	}
 }
@@ -90,7 +113,7 @@ func TestSiteOverrides(t *testing.T) {
 			t.Errorf("%s returned %q, want %q", path, got, want)
 		}
 	}
-	if !strings.Contains(request(s, "GET", "/screen2").Body.String(), "Screen 2") {
+	if !strings.Contains(request(s, "GET", "/screen2").Body.String(), "Security incidents") {
 		t.Error("overriding screen one changed screen two")
 	}
 }

@@ -148,9 +148,9 @@ type feedState struct {
 
 type feedView struct {
 	feedState
-	Key, Heading, Publisher string
-	Online, Total           int
-	Loading                 bool
+	Online, Total  int
+	Critical, High int
+	Loading        bool
 }
 
 type feedCache struct {
@@ -189,11 +189,16 @@ func (c *feedCache) snapshot(now time.Time) [2]feedView {
 		}
 		c.mu.Unlock()
 	}
-	panels := [2]feedView{
-		{Key: "high", Heading: "High & critical", Publisher: sources[0].Publisher},
-		{Key: "news", Heading: "Security incidents"},
-	}
+	var panels [2]feedView
 	panels[0].Items, panels[1].Items = data[0].Items, news
+	for _, item := range panels[0].Items {
+		switch item.Severity {
+		case "CRITICAL":
+			panels[0].Critical++
+		case "HIGH":
+			panels[0].High++
+		}
+	}
 	for i, source := range sources {
 		panel := &panels[0]
 		if source.News {
@@ -215,16 +220,39 @@ func (c *feedCache) snapshot(now time.Time) [2]feedView {
 	return panels
 }
 
+// Pick the newest distinct CVEs before grouping them, so an older critical
+// entry cannot displace a more recent high one.
+func latestCVEs(items []briefItem) []briefItem {
+	sort.SliceStable(items, func(i, j int) bool { return items[i].Published.After(items[j].Published) })
+	seen := make(map[string]bool)
+	var selected []briefItem
+	for _, item := range items {
+		if item.ID == "" || seen[item.ID] || (item.Severity != "CRITICAL" && item.Severity != "HIGH") {
+			continue
+		}
+		seen[item.ID] = true
+		selected = append(selected, item)
+		if len(selected) == maxHeadlines {
+			break
+		}
+	}
+	sort.SliceStable(selected, func(i, j int) bool {
+		return selected[i].Severity == "CRITICAL" && selected[j].Severity == "HIGH"
+	})
+	return selected
+}
+
 func (c *feedCache) refresh(i int) {
 	source := sources[i]
 	items, err := c.fetch(source)
-	if err != nil {
-		log.Printf("Screen 1 %s unavailable: %v", source.Publisher, err)
-	} else if !source.News {
-		sort.SliceStable(items, func(i, j int) bool { return items[i].Published.After(items[j].Published) })
-		if len(items) > maxHeadlines {
-			items = append([]briefItem(nil), items[:maxHeadlines]...)
+	if err == nil && !source.News {
+		items = latestCVEs(items)
+		if len(items) == 0 {
+			err = errors.New("no usable high or critical CVEs")
 		}
+	}
+	if err != nil {
+		log.Printf("%s unavailable: %v", source.Publisher, err)
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()

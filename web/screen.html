@@ -1,38 +1,53 @@
 <!doctype html>
 <html lang="en" data-version="{{.Version}}">
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Display 0{{.Number}} · Signage</title>
-<link rel="stylesheet" href="/screen/test.css">
-<body class="display-{{.Number}}">
-  <header><span id="host">{{.Host}}</span><span>HDMI {{.HDMI}}</span></header>
-  <main>
-    <div><p>Display test</p><h1>Screen {{.Number}}</h1></div>
-    <div class="target" aria-hidden="true"></div>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Security incidents · Screen 2</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/screen/screen.css">
+  <script defer src="/screen/briefing.js"></script>
+</head>
+<body>
+  <main class="news" data-updated="{{if not .Updated.IsZero}}{{.Updated.Unix}}{{end}}" data-online="{{.Online}}" data-total="{{.Total}}" {{if .Loading}}data-loading{{end}} {{if .Failed}}data-stale{{end}}>
+    <header>
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <circle cx="12" cy="12" r="2" fill="currentColor"/><path d="M7.8 7.8a6 6 0 0 0 0 8.4m8.4 0a6 6 0 0 0 0-8.4M5 5a10 10 0 0 0 0 14m14 0a10 10 0 0 0 0-14"/>
+      </svg>
+      <h1>Security incidents</h1>
+      <span id="status"></span>
+      <div class="clock"><span id="date"></span><strong id="time"></strong><small>UTC</small></div>
+    </header>
+    <div class="frame">
+      <div class="columns"><span>Source</span><span>Headline</span></div>
+      {{if .Items}}
+      <div class="viewport">
+        <ol>
+          {{range .Items}}
+          <li>
+            <div class="source">
+              <b>{{.Publisher}}</b>
+              {{if not .Published.IsZero}}<time datetime="{{.Published.Format "2006-01-02T15:04:05Z07:00"}}">{{.Published.Format "02 Jan · 15:04"}}</time>{{end}}
+            </div>
+            <div class="title">{{if .URL}}<a href="{{.URL}}" target="_blank" rel="noopener noreferrer">{{.Title}}</a>{{else}}{{.Title}}{{end}}</div>
+          </li>
+          {{end}}
+        </ol>
+      </div>
+      {{else if .Loading}}
+      <p class="empty">Loading security incidents…</p>
+      {{else if .Online}}
+      <p class="empty">No recent incidents to show.</p>
+      {{else}}
+      <p class="empty">Feeds unavailable. Retrying automatically.</p>
+      {{end}}
+    </div>
+    <footer>
+      <span>{{if not .Updated.IsZero}}Updated · {{.Updated.UTC.Format "02 Jan 2006 · 15:04"}} UTC{{else}}Waiting for updates{{end}}</span>
+      <button id="pause" type="button" aria-label="Pause scrolling" hidden>
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7 5v10M13 5v10"/></svg>
+      </button>
+    </footer>
   </main>
-  <footer><span>{{.Path}}</span><output id="size"></output></footer>
-  <script>
-    function measure() {
-      document.getElementById('size').textContent = innerWidth + ' × ' + innerHeight + ' px';
-    }
-    addEventListener('resize', measure);
-    measure();
-
-    setInterval(async () => {
-      try {
-        const response = await fetch(location.href, {
-          cache: 'no-cache', redirect: 'error', signal: AbortSignal.timeout(10000)
-        });
-        if (!response.ok) return;
-        const next = new DOMParser().parseFromString(await response.text(), 'text/html');
-        const version = next.documentElement.dataset.version;
-        if (/^[a-f0-9]{64}$/.test(version) && version !== document.documentElement.dataset.version) {
-          location.reload();
-        }
-      } catch {
-        // Keep the current display during a deployment or network outage.
-      }
-    }, 60000);
-  </script>
 </body>
 </html>

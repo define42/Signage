@@ -32,6 +32,8 @@ SIGNAGE_ORIGIN=https://signage.example.org
 
 Use an HTTPS origin without a path, credentials or port number. If you previously set `SIGNAGE_PI4_BOOT_HOST` to this same host and `SIGNAGE_HTTP_PORT=80`, you can remove both lines without changing the EEPROM. Set any [custom page paths, HDMI outputs, time zone and NTP server](../README.md#configuration) before building.
 
+Mount Screen 1 clockwise with its original top edge on the right. Leave Screen 2 in landscape. The default `SIGNAGE_SCREEN_1_MOUNT=clockwise` also applies to existing installations. If you turn the first monitor the other way, set `SIGNAGE_SCREEN_1_MOUNT=counterclockwise` in the Droplet's `.env`. Use `none` to disable rotation. For a setting change alone, run `docker compose -f compose.droplet.yaml up -d --wait`. The Pi can keep running.
+
 The server accepts the [Let's Encrypt Subscriber Agreement](https://letsencrypt.org/repository/) automatically when registering an account. Review the terms before starting it. To supply an optional account email, set `SIGNAGE_ACME_EMAIL` in the Droplet's `.env`.
 
 ## 2. Install the boot signing key
@@ -89,7 +91,7 @@ curl -I "http://$host/screen1"
 curl -fsS "https://$host/healthz"
 ```
 
-Expect four 200 responses with content lengths, then a 308 redirect to HTTPS and an `ok` health response. Open `/screen1` and `/screen2` over HTTPS. On each board follow the [Pi verification and EEPROM steps](pi-setup.md#docker-build-on-the-droplet). The full check verifies the signed image, the embedded OS URL and the downloaded OS digest.
+Expect four 200 responses with content lengths, then a 308 redirect to HTTPS and an `ok` health response. Over HTTPS, check the [two displays](../README.md#security-displays) at `/screen1` and `/screen2`. For an upright view of the CVEs on a laptop, open `/screen1?mount=none`. On each board follow the [Pi verification and EEPROM steps](pi-setup.md#docker-build-on-the-droplet). The full check verifies the signed image, the embedded OS URL and the downloaded OS digest.
 
 - **Pi 4** — If moving from a LAN relay, prepare its EEPROM again with the Droplet hostname and port 80. The signed boot image points to the HTTPS OS URL.
 - **Pi 5** — Recheck the root CA with `sudo ./check-server.sh --remote` on the setup card after migration and after certificate renewals. CertMagic requests a Let's Encrypt certificate and prefers a chain to ISRG Root X1. That preference is not guaranteed. If the chain no longer validates against the EEPROM root, verify the new root before updating the EEPROM. A hostname change also requires new EEPROM settings.

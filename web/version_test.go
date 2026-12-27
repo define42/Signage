@@ -17,7 +17,7 @@ func TestScreenAssetVersions(t *testing.T) {
 		files         []string
 	}{
 		{"1", briefVersion, []string{"briefing.html", "briefing.js", "briefing.css"}},
-		{"2", screenVersion, []string{"screen.html", "screen.css"}},
+		{"2", screenVersion, []string{"screen.html", "screen.css", "briefing.js"}},
 	} {
 		if !validVersion.MatchString(screen.version) {
 			t.Fatalf("invalid version %q", screen.version)
@@ -55,11 +55,24 @@ func TestBriefingVersionIgnoresHeadlines(t *testing.T) {
 		s.feeds.next[i] = time.Now().Add(time.Hour)
 	}
 	s.feeds.client.Transport = feedTransport(briefingRSS)
-	before := request(s, "GET", "/screen1")
+	cves := request(s, "GET", "/screen1")
+	news := request(s, "GET", "/screen2")
 	s.feeds.refresh(0)
-	after := request(s, "GET", "/screen1")
-	if before.Header().Get("ETag") == after.Header().Get("ETag") ||
-		!strings.Contains(after.Body.String(), `data-version="`+briefVersion+`"`) {
+	updated := request(s, "GET", "/screen1")
+	if cves.Header().Get("ETag") == updated.Header().Get("ETag") ||
+		!strings.Contains(updated.Body.String(), `data-version="`+briefVersion+`"`) {
+		t.Fatal("new CVEs should change the ETag but keep the same asset version")
+	}
+	if news.Header().Get("ETag") != request(s, "GET", "/screen2").Header().Get("ETag") {
+		t.Fatal("new CVEs should not change the news edition")
+	}
+	s.feeds.refresh(1)
+	updatedNews := request(s, "GET", "/screen2")
+	if news.Header().Get("ETag") == updatedNews.Header().Get("ETag") ||
+		!strings.Contains(updatedNews.Body.String(), `data-version="`+screenVersion+`"`) {
 		t.Fatal("new headlines should change the ETag but keep the same asset version")
+	}
+	if updated.Header().Get("ETag") != request(s, "GET", "/screen1").Header().Get("ETag") {
+		t.Fatal("new headlines should not change the CVE edition")
 	}
 }

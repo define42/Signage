@@ -9,37 +9,33 @@ Boot a Raspberry Pi 4 or 5 Model B over Ethernet and show a different full-scree
 | Raspberry Pi 4 Model B | Signed `/pi4/boot.img` and `/pi4/boot.sig` over HTTP on port 80 | HTTPS on port 443 |
 | Raspberry Pi 5 Model B | Signed `/pi5/boot.img` and `/pi5/boot.sig` over HTTPS on port 443 | HTTPS on port 443 |
 
-![Screen 1 security briefing with high and critical CVEs and security incidents](docs/security-briefing.png)
-
 | Display | Pi connector | Default path | Short path |
 | --- | --- | --- | --- |
-| 1 | HDMI 0, nearest USB-C | `/screen/1/` | `/screen1` |
-| 2 | HDMI 1 | `/screen/2/` | `/screen2` |
+| 1 · Portrait CVEs | HDMI 0, nearest USB-C | `/screen/1/` | `/screen1` |
+| 2 · Landscape incidents | HDMI 1 | `/screen/2/` | `/screen2` |
 
-Both paths for each screen return HTML directly. Screen 1 shows a security briefing. Screen 2 keeps the [HDMI test page](web/screen.html) with the hostname, path and viewport size. The Go binary embeds both pages, so rebuild after editing their source or [mount your own pages](#publish-content-with-compose).
+Both paths for each screen return HTML directly. The Go binary embeds both pages, so rebuild the server after editing their source or [mount your own pages](#publish-content-with-compose).
 
 Each browser has its own profile. The supervisor hides the cursor, disables screen blanking, waits for each page independently and restarts a browser if it exits. Profiles reset at reboot. Use pages that work without interactive sign-in.
 
-## Screen 1 security briefing
+## Security displays
 
-Screen 1 shows high and critical CVEs on the left and security incidents on the right, newest first. Each CVE has a bold title with a smaller description below it when available. The kiosk shows up to four lines of the description, ending on a complete sentence when possible. Select a linked title to read the full report.
+<a href="docs/security-briefing.png"><img src="docs/security-briefing.png" height="360" alt="Screen 1 showing 24 CVEs in portrait, grouped by severity"></a>
+<a href="docs/security-incidents.png"><img src="docs/security-incidents.png" height="360" alt="Screen 2 showing security incident headlines in landscape"></a>
 
-Both lists scroll up at the same speed under fixed headings. One column height takes a minute, so a new CVE enters every 15 seconds and a new incident every 7.5 seconds. Each list loops independently and stays still if all its entries fit. The pause button stops or resumes both lists. Publication times are in UTC.
+**Screen 1** shows the 24 newest distinct High and Critical vulnerabilities from [CVE Feed](https://cvefeed.io/rssfeed/severity/high.xml) together, without scrolling. Critical entries come first, newest first within each severity. The counts reflect the entries on screen. Each row shows the CVE ID, severity, CVSS score, linked title and publication time in UTC. Titles can take up to three lines. Open the title for the full description.
 
-The columns stack on portrait displays. On screens up to 650 pixels wide or when the browser requests reduced motion, scroll manually. To adjust the kiosk speed, change `viewDuration` in [briefing.js](web/briefing.js) and rebuild the server. A larger value in milliseconds slows both lists down.
+Turn the first monitor **90° clockwise**, with its original top edge on the right. Leave the Pi's HDMI output in landscape. The page compensates for the physical turn and scales to fit. If the browser already reports a portrait viewport, the page stays upright. On a regular desktop, use [the upright preview](http://localhost:8080/screen/1/?mount=none).
 
-| Section | Source |
-| --- | --- |
-| High & critical | [CVE Feed high and critical](https://cvefeed.io/rssfeed/severity/high.xml) |
-| Security incidents | [BleepingComputer](https://www.bleepingcomputer.com/feed/) and [The Hacker News](https://feeds.feedburner.com/TheHackersNews) |
+**Screen 2** stays in landscape and shows up to 24 incident headlines from [BleepingComputer](https://www.bleepingcomputer.com/feed/) and [The Hacker News](https://feeds.feedburner.com/TheHackersNews), newest first. Each headline includes the publisher and UTC publication time. Eight rows fit at once. Longer lists scroll continuously, moving one row every 7.5 seconds. Use the pause button to stop or resume scrolling. On screens up to 650 pixels wide or when the browser requests reduced motion, scroll manually.
 
-The server needs outbound HTTPS access to `cvefeed.io`, `www.bleepingcomputer.com` and `feeds.feedburner.com`. It refreshes each source independently every 10 minutes while Screen 1 is open. All kiosks share one in-memory cache. If a publisher is unavailable, the server keeps its last successful results. **Partial** means only one of the two news sources is available. **Cached** means all sources for that column are unavailable and the last results are still visible.
+The server filters out promotional content and combines reports with matching URLs or normalized titles. It also compares headline and summary words across publishers within 48 hours. These filters can miss unmarked ads or retellings and can group similar reports.
 
-The news column shows the 24 newest matching reports with the publisher and UTC timestamp. It selects incident-related headlines and skips common promotional labels, links and sales language. Matching URLs and normalized titles are combined. For reports from different publishers within 48 hours, the server also compares headline and summary words. These filters can miss unmarked ads or retellings and can group similar reports.
+The server needs outbound HTTPS access to `cvefeed.io`, `www.bleepingcomputer.com` and `feeds.feedburner.com`. It refreshes each source independently every 10 minutes while either page is open. All kiosks share one in-memory cache. **Partial** means only one news source is available. **Cached** means the page is showing its last successful results while its sources are unavailable.
 
 ## Automatic display updates
 
-Both built-in pages check the server once a minute. Changes to a page's embedded HTML, CSS or JavaScript trigger a reload of that screen. Screen 1 refreshes headlines in place. If an update check fails during a deployment or network outage, the current page stays visible and the browser retries.
+Both built-in pages check the server once a minute. Changes to a page's embedded HTML, CSS or JavaScript trigger a reload of that screen. Both screens refresh feed entries in place. Changing the mount setting reloads only Screen 1. If an update check fails during a deployment or network outage, the current page stays visible and the browser retries.
 
 After deploying this updater for the first time, restart the Pi once so both browsers load it. Later web changes only need a server rebuild and deployment. The updater does not deploy Git changes, install OS updates or modify the EEPROM. Pi OS changes take effect on the next boot. Custom pages mounted over the built-in pages must provide their own refresh logic.
 
@@ -88,6 +84,7 @@ Use literal, unquoted `NAME=value` lines in `.env`. Copy the shared settings to 
 | `SIGNAGE_ACME_EMAIL` | Optional contact email for the Let's Encrypt account. |
 | `SIGNAGE_HTTP_PORT` | Optional HTTP port for Pi firmware. Defaults to 80 for a Pi 4 using the HTTPS origin’s hostname and 8080 for a LAN server or relay. |
 | `SIGNAGE_CONTENT_DIR` | Host directory for optional static page overrides. Defaults to the empty `./examples` directory. |
+| `SIGNAGE_SCREEN_1_MOUNT` | Physical rotation of Screen 1. Use `clockwise` (default), `counterclockwise` or `none`. This setting applies only to the web server. |
 | `SIGNAGE_PAGE_1`, `SIGNAGE_PAGE_2` | Paths under the same origin. Defaults are `/screen/1/` and `/screen/2/`. |
 | `SIGNAGE_OUTPUT_1`, `SIGNAGE_OUTPUT_2` | X11 output names. Defaults are `HDMI-1` and `HDMI-2`. |
 | `SIGNAGE_TIMEZONE` | Time zone of the kiosk OS, default `Etc/UTC`. |

@@ -88,11 +88,12 @@ def check_web(port, releases, public):
     assert home.status == 302 and home.headers["Location"] == "/screen/1/"
     home.read()
     get("/healthz")
-    assert get("/screen/test.css").strip()
+    for asset in ("briefing.css", "screen.css", "briefing.js"):
+        assert get(f"/screen/{asset}").strip(), asset
     assert "Custom test page" in get("/custom/")
     screens = {
-        1: ("<h1>Security briefing</h1>", "High &amp; critical", "Security incidents"),
-        2: ("<h1>Screen 2</h1>", "HDMI 1", host),
+        1: ("<h1>CVE briefing</h1>", "/screen/briefing.css", "/screen/briefing.js"),
+        2: ("<h1>Security incidents</h1>", "/screen/screen.css", "/screen/briefing.js"),
     }
     for number, expected in screens.items():
         for path in (f"/screen/{number}/", f"/screen{number}"):
@@ -102,7 +103,7 @@ def check_web(port, releases, public):
 
     write_page(public, "screen/1", "Override test page")
     assert "Override test page" in get("/screen/1/")
-    assert "Screen 2" in get("/screen/2/")
+    assert "<h1>Security incidents</h1>" in get("/screen/2/")
 
     for model, release in releases.items():
         image_size = (release / "boot.img").stat().st_size

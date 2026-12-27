@@ -19,15 +19,13 @@ import (
 //go:embed briefing.html briefing.css briefing.js
 var briefAssets embed.FS
 
-//go:embed screen.html screen.css
+//go:embed screen.html screen.css briefing.js
 var screenAssets embed.FS
 
 var (
-	briefVersion  = assetVersion(briefAssets)
-	screenVersion = assetVersion(screenAssets)
-	briefTemplate = template.Must(template.New("briefing.html").Funcs(template.FuncMap{
-		"briefingVersion": func() string { return briefVersion },
-	}).ParseFS(briefAssets, "briefing.html"))
+	briefVersion   = assetVersion(briefAssets)
+	screenVersion  = assetVersion(screenAssets)
+	briefTemplate  = template.Must(template.ParseFS(briefAssets, "briefing.html"))
 	screenTemplate = template.Must(template.ParseFS(screenAssets, "screen.html"))
 	bootName       = regexp.MustCompile(`^(boot[.](img|sig)|system-[0-9a-f]{16}[.]squashfs)$`)
 	nonPublic      = regexp.MustCompile(`(?i)(^|/)([.]|private/|secrets/)|[.](key|pem|p12|pfx|der|crt|conf|env|bak|sql|log|img|sig|squashfs)$`)
@@ -57,6 +55,20 @@ type server struct {
 	bootSignatures map[string][]byte
 	relay          *pi4Relay
 	feeds          *feedCache
+	mount          string
+}
+
+// Mount describes how the physical monitor was turned. Only the CVE page
+// compensates for it, and only if Chromium still reports a landscape viewport.
+func screenMount(value string) (string, error) {
+	switch value {
+	case "", "clockwise":
+		return "clockwise", nil
+	case "counterclockwise", "none":
+		return value, nil
+	default:
+		return "", fmt.Errorf("SIGNAGE_SCREEN_1_MOUNT must be clockwise, counterclockwise or none")
+	}
 }
 
 func main() {
@@ -74,7 +86,11 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	handler := &server{site: site, boot: boot, bootSignatures: signatures, feeds: newFeedCache()}
+	mount, err := screenMount(os.Getenv("SIGNAGE_SCREEN_1_MOUNT"))
+	if err != nil {
+		log.Fatal(err)
+	}
+	handler := &server{site: site, boot: boot, bootSignatures: signatures, feeds: newFeedCache(), mount: mount}
 	if origin := os.Getenv("SIGNAGE_PI4_RELAY_ORIGIN"); origin != "" {
 		if len(signatures) != 0 {
 			log.Fatal("run the Pi 4 relay in a separate pages-only container on the LAN")
@@ -165,39 +181,42 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case "/":
 		http.Redirect(w, r, "/screen/1/", http.StatusFound)
 	case "/screen/1/":
-		var page bytes.Buffer
-		if err := briefTemplate.Execute(&page, s.feeds.snapshot(time.Now())); err != nil {
-			log.Printf("render briefing: %v", err)
-			http.Error(w, "cannot render briefing", http.StatusInternalServerError)
-			return
-		}
-		// Browser revalidation saves resending all headlines between feed updates.
-		w.Header().Set("Cache-Control", "no-cache")
-		w.Header().Set("ETag", fmt.Sprintf(`"%x"`, sha256.Sum256(page.Bytes())))
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		http.ServeContent(w, r, "index.html", time.Time{}, bytes.NewReader(page.Bytes()))
+		s.renderScreen(w, r, 1)
+	case "/screen/2/":
+		s.renderScreen(w, r, 2)
 	case "/screen/briefing.css", "/screen/briefing.js":
 		http.ServeFileFS(w, r, briefAssets, path.Base(p))
-	case "/screen/2/":
-		renderScreen(w, r, 2)
-	case "/screen/test.css":
+	case "/screen/screen.css":
 		http.ServeFileFS(w, r, screenAssets, "screen.css")
 	default:
 		http.NotFound(w, r)
 	}
 }
 
-func renderScreen(w http.ResponseWriter, r *http.Request, number int) {
+func (s *server) renderScreen(w http.ResponseWriter, r *http.Request, number int) {
 	data := struct {
-		Number, HDMI        int
-		Host, Path, Version string
-	}{number, number - 1, r.Host, r.URL.Path, screenVersion}
+		feedView
+		Version, Mount string
+	}{feedView: s.feeds.snapshot(time.Now())[number-1]}
+	tmpl := screenTemplate
+	data.Version = screenVersion
+	if number == 1 {
+		tmpl = briefTemplate
+		data.Version, data.Mount = briefVersion, s.mount
+		// Offer an upright preview on a regular landscape monitor.
+		if r.URL.Query().Get("mount") == "none" {
+			data.Mount = "none"
+		}
+	}
 	var page bytes.Buffer
-	if err := screenTemplate.Execute(&page, data); err != nil {
+	if err := tmpl.Execute(&page, data); err != nil {
 		log.Printf("render screen %d: %v", number, err)
 		http.Error(w, "cannot render screen", http.StatusInternalServerError)
 		return
 	}
+	// Revalidate both displays without resending unchanged headlines.
+	w.Header().Set("Cache-Control", "no-cache")
+	w.Header().Set("ETag", fmt.Sprintf(`"%x"`, sha256.Sum256(page.Bytes())))
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	http.ServeContent(w, r, "index.html", time.Time{}, bytes.NewReader(page.Bytes()))
 }
