@@ -12,30 +12,32 @@ Boot a Raspberry Pi 4 or 5 Model B over Ethernet and show a different full-scree
 | Display | Pi connector | Default path | Short path |
 | --- | --- | --- | --- |
 | 1 · Portrait CVEs | HDMI 0, nearest USB-C | `/screen/1/` | `/screen1` |
-| 2 · Landscape incidents | HDMI 1 | `/screen/2/` | `/screen2` |
+| 2 · Denmark flight map | HDMI 1 | `/screen/2/` | `/screen2` |
 
 Both paths for each screen return HTML directly. The Go binary embeds both pages, so rebuild the server after editing their source or [mount your own pages](#publish-content-with-compose).
 
 Each browser has its own profile. The supervisor hides the cursor, disables screen blanking, waits for each page independently and restarts a browser if it exits. Profiles reset at reboot. Use pages that work without interactive sign-in.
 
-## Security displays
+## Built-in displays
 
 <a href="docs/security-briefing.png"><img src="docs/security-briefing.png" height="360" alt="Screen 1 showing 24 CVEs in portrait, grouped by severity"></a>
-<a href="docs/security-incidents.png"><img src="docs/security-incidents.png" height="360" alt="Screen 2 showing security incident headlines in landscape"></a>
+<a href="docs/flights-denmark.png"><img src="docs/flights-denmark.png" height="360" alt="Screen 2 showing a live flight map over Denmark in landscape"></a>
 
 **Screen 1** shows the 24 newest distinct High and Critical vulnerabilities from [CVE Feed](https://cvefeed.io/rssfeed/severity/high.xml) together, without scrolling. Critical entries come first, newest first within each severity. The counts reflect the entries on screen. Each row shows the CVE ID, severity, CVSS score, linked title and publication time in UTC. Titles can take up to three lines. Open the title for the full description.
 
 Turn the first monitor **90° clockwise**, with its original top edge on the right. Leave the Pi's HDMI output in landscape. The page compensates for the physical turn and scales to fit. If the browser already reports a portrait viewport, the page stays upright. On a regular desktop, use [the upright preview](http://localhost:8080/screen/1/?mount=none).
 
-**Screen 2** stays in landscape and shows up to 24 incident headlines from [BleepingComputer](https://www.bleepingcomputer.com/feed/) and [The Hacker News](https://feeds.feedburner.com/TheHackersNews), newest first. Each headline includes the publisher and UTC publication time. Eight rows fit at once. Longer lists scroll continuously, moving one row every 7.5 seconds. Use the pause button to stop or resume scrolling. On screens up to 650 pixels wide or when the browser requests reduced motion, scroll manually.
+The Go server fetches CVEs from `cvefeed.io` over HTTPS every 10 minutes while Screen 1 is open. Kiosks share the last successful results in memory. **Cached** means the latest fetch failed and those results are still on screen.
 
-The server filters out promotional content and combines reports with matching URLs or normalized titles. It also compares headline and summary words across publishers within 48 hours. These filters can miss unmarked ads or retellings and can group similar reports.
+**Screen 2** shows the [ADSB.lol](https://adsb.lol/) live flight map full-screen in landscape. The view fits Denmark from Skagen to Gedser, including Bornholm and some surrounding airspace. Yellow aircraft show the direction of travel. Callsigns and routes appear when available. The clock shows UTC.
 
-The server needs outbound HTTPS access to `cvefeed.io`, `www.bleepingcomputer.com` and `feeds.feedburner.com`. It refreshes each source independently every 10 minutes while either page is open. All kiosks share one in-memory cache. **Partial** means only one news source is available. **Cached** means the page is showing its last successful results while its sources are unavailable.
+No login, subscription or API key is needed. The Pi's browser connects directly to the map provider. Allow outbound HTTPS from the Pi to `adsb.lol`, `api.adsb.lol` and `tile.openstreetmap.org`. Flight coverage depends on local receivers. If the browser goes offline, the page reloads the map when it comes back online.
+
+Flight data and map display by [ADSB.lol](https://www.adsb.lol/docs/open-data/free-adsb-api). Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright). Both data sources use the [Open Database License](https://opendatacommons.org/licenses/odbl/1-0/).
 
 ## Automatic display updates
 
-Both built-in pages check the server once a minute. Changes to a page's embedded HTML, CSS or JavaScript trigger a reload of that screen. Both screens refresh feed entries in place. Changing the mount setting reloads only Screen 1. If an update check fails during a deployment or network outage, the current page stays visible and the browser retries.
+Both built-in pages check the server once a minute. Changes to a page's embedded HTML, CSS or JavaScript trigger a reload of that screen. Screen 1 updates CVEs in place. Screen 2 keeps the map running during routine checks. Changing the mount setting reloads only Screen 1. If an update check fails during a deployment or network outage, the current page stays visible and the browser retries.
 
 After deploying this updater for the first time, restart the Pi once so both browsers load it. Later web changes only need a server rebuild and deployment. The updater does not deploy Git changes, install OS updates or modify the EEPROM. Pi OS changes take effect on the next boot. Custom pages mounted over the built-in pages must provide their own refresh logic.
 

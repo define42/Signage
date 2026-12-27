@@ -38,8 +38,9 @@ func TestRenderedScreens(t *testing.T) {
 			`href="/screen/briefing.css"`, `src="/screen/briefing.js"`,
 		},
 		2: {
-			"<h1>Security incidents</h1>", `aria-label="Pause scrolling"`,
-			`href="/screen/screen.css"`, `src="/screen/briefing.js"`,
+			`<iframe title="Live flights over Denmark"`, `data-url="https://adsb.lol/?lat=56.15&amp;lon=11.4`,
+			`sandbox="allow-scripts allow-same-origin"`, `referrerpolicy="no-referrer"`,
+			`href="/screen/screen.css"`, `src="/screen/briefing.js"`, `src="/screen/screen.js"`,
 		},
 	}
 	for number, expected := range screens {
@@ -50,8 +51,11 @@ func TestRenderedScreens(t *testing.T) {
 				t.Fatalf("GET %s: %d %v", path, w.Code, w.Header())
 			}
 			body := w.Body.String()
-			if number == 1 && strings.Contains(body, "Security incidents") {
-				t.Errorf("GET %s included news on the CVE screen", path)
+			if number == 1 && strings.Contains(body, "adsb.lol") {
+				t.Errorf("GET %s included flights on the CVE screen", path)
+			}
+			if number == 2 && w.Header().Get("Content-Security-Policy") != "frame-src https://adsb.lol" {
+				t.Errorf("GET %s must restrict frames to the map provider", path)
 			}
 			if number == 2 && strings.Contains(body, "data-mount") {
 				t.Errorf("GET %s rotated screen 2", path)
@@ -113,7 +117,7 @@ func TestSiteOverrides(t *testing.T) {
 			t.Errorf("%s returned %q, want %q", path, got, want)
 		}
 	}
-	if !strings.Contains(request(s, "GET", "/screen2").Body.String(), "Security incidents") {
+	if !strings.Contains(request(s, "GET", "/screen2").Body.String(), "Live flights over Denmark") {
 		t.Error("overriding screen one changed screen two")
 	}
 }

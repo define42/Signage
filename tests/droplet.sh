@@ -130,11 +130,15 @@ fetch https://signage.test/screen1 -o briefing.html
 grep -Fq '<h1>CVE briefing</h1>' briefing.html
 grep -Fq '/screen/briefing.css' briefing.html
 grep -Fq '/screen/briefing.js' briefing.html
+[[ $(<briefing.html) != *adsb.lol* ]]
 fetch https://signage.test/screen2 -o screen2.html
-grep -Fq '<h1>Security incidents</h1>' screen2.html
+grep -Fq '<iframe' screen2.html
+grep -Fq 'title="Live flights over Denmark"' screen2.html
+grep -Fq 'data-url="https://adsb.lol/?lat=56.15&amp;lon=11.4' screen2.html
 grep -Fq '/screen/screen.css' screen2.html
 grep -Fq '/screen/briefing.js' screen2.html
-for asset in briefing.css screen.css briefing.js; do
+grep -Fq '/screen/screen.js' screen2.html
+for asset in briefing.css screen.css briefing.js screen.js; do
     fetch "https://signage.test/screen/$asset" -o "$asset"
     [[ -s $asset ]]
 done

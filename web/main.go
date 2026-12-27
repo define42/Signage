@@ -19,7 +19,7 @@ import (
 //go:embed briefing.html briefing.css briefing.js
 var briefAssets embed.FS
 
-//go:embed screen.html screen.css briefing.js
+//go:embed screen.html screen.css screen.js briefing.js
 var screenAssets embed.FS
 
 var (
@@ -186,8 +186,8 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.renderScreen(w, r, 2)
 	case "/screen/briefing.css", "/screen/briefing.js":
 		http.ServeFileFS(w, r, briefAssets, path.Base(p))
-	case "/screen/screen.css":
-		http.ServeFileFS(w, r, screenAssets, "screen.css")
+	case "/screen/screen.css", "/screen/screen.js":
+		http.ServeFileFS(w, r, screenAssets, path.Base(p))
 	default:
 		http.NotFound(w, r)
 	}
@@ -197,16 +197,19 @@ func (s *server) renderScreen(w http.ResponseWriter, r *http.Request, number int
 	data := struct {
 		feedView
 		Version, Mount string
-	}{feedView: s.feeds.snapshot(time.Now())[number-1]}
+	}{Version: screenVersion}
 	tmpl := screenTemplate
-	data.Version = screenVersion
 	if number == 1 {
 		tmpl = briefTemplate
+		data.feedView = s.feeds.snapshot(time.Now())
 		data.Version, data.Mount = briefVersion, s.mount
 		// Offer an upright preview on a regular landscape monitor.
 		if r.URL.Query().Get("mount") == "none" {
 			data.Mount = "none"
 		}
+	} else {
+		// The sandboxed map needs scripts and storage on its own origin.
+		w.Header().Set("Content-Security-Policy", "frame-src https://adsb.lol")
 	}
 	var page bytes.Buffer
 	if err := tmpl.Execute(&page, data); err != nil {

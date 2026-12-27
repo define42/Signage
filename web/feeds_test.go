@@ -26,7 +26,7 @@ const testRSS = `<rss><channel><item>
 </item><item><title><![CDATA[Second &amp; final]]></title><link>javascript:void(0)</link></item></channel></rss>`
 
 func TestParseRSS(t *testing.T) {
-	items, err := parseRSS(strings.NewReader(testRSS), sources[0])
+	items, err := parseRSS(strings.NewReader(testRSS))
 	if err != nil || len(items) != 2 {
 		t.Fatalf("got %v, %v", items, err)
 	}
@@ -36,16 +36,16 @@ func TestParseRSS(t *testing.T) {
 		t.Errorf("unexpected CVE: %+v", items[0])
 	}
 	if items[1].Title != "Second & final" || items[1].URL != "" || items[1].Score != "" {
-		t.Errorf("unexpected news: %+v", items[1])
+		t.Errorf("unexpected RSS item: %+v", items[1])
 	}
 	rdf := `<rdf:RDF xmlns:rdf="urn:rdf" xmlns:dc="urn:dc"><item><title>CVE-2025-4567</title>
 		<description>Example bulletin</description><dc:date>2025-01-02T03:04:05Z</dc:date></item></rdf:RDF>`
-	items, err = parseRSS(strings.NewReader(rdf), sources[0])
+	items, err = parseRSS(strings.NewReader(rdf))
 	if err != nil || len(items) != 1 || items[0].Title != "Example bulletin" || items[0].Description != "" || items[0].Published.Hour() != 3 {
 		t.Fatalf("RDF: %+v, %v", items, err)
 	}
 	for _, bad := range []string{"<html>Unavailable</html>", "<rss><channel/></rss>", "<rss><item>"} {
-		if _, err := parseRSS(strings.NewReader(bad), sources[0]); err == nil {
+		if _, err := parseRSS(strings.NewReader(bad)); err == nil {
 			t.Errorf("accepted %q", bad)
 		}
 	}
@@ -74,42 +74,30 @@ func (f feedTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 }
 
 func briefingRSS(req *http.Request) (int, string) {
-	switch req.URL.Host {
-	case "cvefeed.io":
+	if req.URL.String() == "https://cvefeed.io/rssfeed/severity/high.xml" {
 		return 200, testRSS
-	case "www.bleepingcomputer.com":
-		return 200, `<rss><channel><item>
-			<title>Hospital confirms ransomware attack</title>
-			<link>https://www.bleepingcomputer.com/news/security/hospital-attack/</link>
-			<pubDate>Thu, 10 Sep 2026 10:30:00 +0000</pubDate>
-		</item></channel></rss>`
-	case "feeds.feedburner.com":
-		return 200, `<rss><channel><item>
-			<title>Bank reports data breach affecting customers</title>
-			<link>https://thehackernews.com/2026/09/bank-breach.html</link>
-			<pubDate>Thu, 10 Sep 2026 14:15:00 +0200</pubDate>
-		</item></channel></rss>`
 	}
 	return 404, ""
 }
 
 func TestFeedRequests(t *testing.T) {
-	want := []string{
-		"https://cvefeed.io/rssfeed/severity/high.xml",
-		"https://www.bleepingcomputer.com/feed/",
-		"https://feeds.feedburner.com/TheHackersNews",
+	c := newFeedCache()
+	now := time.Now()
+	c.next = now.Add(time.Hour)
+	if !c.snapshot(now).Loading() {
+		t.Fatal("expected loading state before the first fetch")
 	}
 	var got []string
-	c := newFeedCache()
 	c.client.Transport = feedTransport(func(req *http.Request) (int, string) {
 		got = append(got, req.URL.String())
-		return http.StatusServiceUnavailable, "" // Failures must not trigger other downloads.
+		return http.StatusServiceUnavailable, ""
 	})
-	for i := range sources {
-		c.refresh(i)
+	c.refresh()
+	if len(got) != 1 || got[0] != "https://cvefeed.io/rssfeed/severity/high.xml" {
+		t.Errorf("expected only the high and critical CVE feed, got %v", got)
 	}
-	if !slices.Equal(got, want) {
-		t.Errorf("feed requests = %v, want %v", got, want)
+	if view := c.snapshot(now); !view.Failed || view.Loading() || !view.Updated.IsZero() {
+		t.Errorf("expected unavailable feed after failed first fetch: %+v", view)
 	}
 }
 
@@ -136,12 +124,10 @@ func TestCVESelection(t *testing.T) {
 
 	c := newFeedCache()
 	now := time.Now()
-	for i := range sources {
-		c.next[i] = now.Add(time.Hour)
-	}
+	c.next = now.Add(time.Hour)
 	c.client.Transport = feedTransport(func(*http.Request) (int, string) { return 200, rss.String() })
-	c.refresh(0)
-	view := c.snapshot(now)[0]
+	c.refresh()
+	view := c.snapshot(now)
 	if len(view.Items) != 24 || view.Critical != 2 || view.High != 22 {
 		t.Fatalf("got %d entries, %d critical, %d high", len(view.Items), view.Critical, view.High)
 	}
@@ -157,8 +143,8 @@ func TestCVESelection(t *testing.T) {
 	c.client.Transport = feedTransport(func(*http.Request) (int, string) {
 		return 200, strings.ReplaceAll(rss.String(), "Severity:", "Unknown:")
 	})
-	c.refresh(0)
-	stale := c.snapshot(now)[0]
+	c.refresh()
+	stale := c.snapshot(now)
 	if !stale.Failed || stale.Critical != 2 || stale.High != 22 || !slices.Equal(stale.Items, view.Items) {
 		t.Error("unusable feed should retain the last successful selection and counts")
 	}
@@ -182,8 +168,7 @@ func TestSharedRefreshAndRecovery(t *testing.T) {
 	}
 	deadline := time.Now().Add(3 * time.Second)
 	for {
-		panels := c.snapshot(now)
-		if panels[0].Online == 1 && panels[1].Online == 2 {
+		if view := c.snapshot(now); !view.Loading() && !view.Failed {
 			break
 		}
 		if time.Now().After(deadline) {
@@ -191,122 +176,68 @@ func TestSharedRefreshAndRecovery(t *testing.T) {
 		}
 		time.Sleep(time.Millisecond)
 	}
-	if int(calls.Load()) != len(sources) {
+	if calls.Load() != 1 {
 		t.Fatalf("%d downloads", calls.Load())
 	}
-	first := c.snapshot(now)[0]
+	first := c.snapshot(now)
 	offline.Store(true)
-	c.refresh(0)
-	stale := c.snapshot(now)[0]
+	c.refresh()
+	stale := c.snapshot(now)
 	if !stale.Failed || stale.Updated != first.Updated || !slices.Equal(stale.Items, first.Items) {
 		t.Errorf("lost cached entry: %+v", stale)
 	}
 	offline.Store(false)
-	c.refresh(0)
-	if c.snapshot(now)[0].Failed {
+	c.refresh()
+	if c.snapshot(now).Failed {
 		t.Error("not recovered")
 	}
 }
 
-func TestIndependentNewsRefresh(t *testing.T) {
-	c := newFeedCache()
-	c.client.Transport = feedTransport(briefingRSS)
-	now := time.Now()
-	for i := range sources {
-		c.next[i] = now.Add(time.Hour)
-		c.refresh(i)
-	}
-	initial := c.snapshot(now)[1]
-	if initial.Failed || initial.Online != 2 || initial.Total != 2 || len(initial.Items) != 2 ||
-		initial.Items[0].Publisher != "The Hacker News" || initial.Items[1].Publisher != "BleepingComputer" {
-		t.Fatalf("expected newest incident first across publishers: %+v", initial)
-	}
-
-	c.client.Transport = feedTransport(func(req *http.Request) (int, string) {
-		if req.URL.Host == "www.bleepingcomputer.com" {
-			return 503, ""
-		}
-		code, rss := briefingRSS(req)
-		return code, strings.Replace(rss, "Bank reports", "Airline reports", 1)
-	})
-	c.refresh(1)
-	c.refresh(2)
-	partial := c.snapshot(now)[1]
-	if !partial.Failed || partial.Online != 1 || partial.Total != 2 || len(partial.Items) != 2 ||
-		!strings.Contains(partial.Items[0].Title, "Airline") || partial.Items[1].Title != initial.Items[1].Title {
-		t.Fatalf("expected fresh and cached incidents: %+v", partial)
-	}
-
-	c.client.Transport = feedTransport(briefingRSS)
-	c.refresh(1)
-	recovered := c.snapshot(now)[1]
-	if recovered.Failed || recovered.Online != 2 || len(recovered.Items) != 2 || recovered.Items[0] != partial.Items[0] {
-		t.Fatalf("recovering one source changed the other publisher: %+v", recovered)
-	}
-}
-
-func TestSeparateBriefings(t *testing.T) {
+func TestCVEBoard(t *testing.T) {
 	s := testServer(t)
 	s.feeds = newFeedCache()
 	s.feeds.client.Transport = feedTransport(briefingRSS)
-	for i := range sources {
-		s.feeds.next[i] = time.Now().Add(time.Hour)
-		s.feeds.refresh(i)
-	}
+	s.feeds.next = time.Now().Add(time.Hour)
+	s.feeds.refresh()
 
 	high := request(s, "GET", "/screen/1/").Body.String()
-	news := request(s, "GET", "/screen/2/").Body.String()
 	for _, text := range []string{"CVE-2025-1234", "Product security update", "9.1", "08 Mar", "12:15",
 		`<b class="CRITICAL">1</b>`, `<b class="HIGH">0</b>`} {
 		if !strings.Contains(high, text) {
 			t.Errorf("missing %q in CVE board", text)
 		}
 	}
-	for _, text := range []string{"<button", "Versions &lt;", "BleepingComputer", "The Hacker News", "Second &amp; final"} {
+	for _, text := range []string{"<button", "Versions &lt;", "Second &amp; final"} {
 		if strings.Contains(high, text) {
 			t.Errorf("unexpected %q in CVE board", text)
 		}
 	}
-	if strings.Count(news, "<button") != 1 || !strings.Contains(news, `aria-label="Pause scrolling"`) {
-		t.Error("expected a pause control on the incident screen")
-	}
-	for _, text := range []string{"The Hacker News", "Bank reports data breach", "10 Sep · 12:15",
-		"BleepingComputer", "Hospital confirms ransomware attack", "10 Sep · 10:30"} {
-		if !strings.Contains(news, text) {
-			t.Errorf("missing %q in Security incidents", text)
-		}
-	}
-	if strings.Contains(news, "Advisory") || strings.Contains(news, "CVE-") {
-		t.Error("unexpected vulnerability label in Security incidents")
-	}
 }
 
-func TestFullBriefingLists(t *testing.T) {
+func TestFullCVEBoard(t *testing.T) {
 	s := testServer(t)
 	s.feeds = newFeedCache()
-	for i := range sources {
-		s.feeds.next[i] = time.Now().Add(time.Hour)
-	}
+	s.feeds.next = time.Now().Add(time.Hour)
+	s.feeds.view = feedView{Updated: time.Now(), High: maxHeadlines}
 	for i := range maxHeadlines {
-		s.feeds.views[0].Items = append(s.feeds.views[0].Items, briefItem{Title: fmt.Sprintf("Update %02d", i), ID: fmt.Sprintf("CVE-2026-%04d", i+1000), Severity: "HIGH", Score: "8.0"})
-		s.feeds.news = append(s.feeds.news, briefItem{Title: fmt.Sprintf("Incident %02d", i), Publisher: "News"})
+		s.feeds.view.Items = append(s.feeds.view.Items, briefItem{
+			Title: fmt.Sprintf("Update %02d", i), ID: fmt.Sprintf("CVE-2026-%04d", i+1000),
+			Severity: "HIGH", Score: "8.0",
+		})
 	}
 
-	high := request(s, "GET", "/screen/1/").Body.String()
-	news := request(s, "GET", "/screen/2/").Body.String()
-	if strings.Contains(high, `class="viewport"`) || !strings.Contains(news, `class="viewport"`) {
-		t.Error("only news should scroll")
+	page := request(s, "GET", "/screen/1/").Body.String()
+	if strings.Contains(page, `class="viewport"`) {
+		t.Error("CVE board should not scroll")
 	}
-	for label, column := range map[string]string{"Update": high, "Incident": news} {
-		rows := strings.Split(column, "<li>")
-		if len(rows)-1 != maxHeadlines {
-			t.Fatalf("%s column should render all %d rows without hiding any", label, maxHeadlines)
-		}
-		for i, row := range rows[1:] {
-			title := fmt.Sprintf("%s %02d", label, i)
-			if !strings.Contains(row, title) || strings.Count(column, title) != 1 {
-				t.Errorf("expected %q exactly once in row %d", title, i+1)
-			}
+	rows := strings.Split(page, "<li>")
+	if len(rows)-1 != maxHeadlines {
+		t.Fatalf("expected all %d CVEs on the board", maxHeadlines)
+	}
+	for i, row := range rows[1:] {
+		title := fmt.Sprintf("Update %02d", i)
+		if !strings.Contains(row, title) || strings.Count(page, title) != 1 {
+			t.Errorf("expected %q exactly once in row %d", title, i+1)
 		}
 	}
 }
@@ -314,10 +245,11 @@ func TestFullBriefingLists(t *testing.T) {
 func TestBriefingDelivery(t *testing.T) {
 	s := testServer(t)
 	s.feeds = newFeedCache()
-	for i := range sources {
-		s.feeds.next[i] = time.Now().Add(time.Hour)
+	s.feeds.next = time.Now().Add(time.Hour)
+	s.feeds.view = feedView{
+		Items: []briefItem{{Title: "<script>test</script>", ID: "CVE-2025-1234", Severity: "HIGH", Score: "8.0"}},
+		High:  1, Failed: true, Updated: time.Now(),
 	}
-	s.feeds.views[0] = feedState{Items: []briefItem{{Title: "<script>test</script>", ID: "CVE-2025-1234", Severity: "HIGH", Score: "8.0"}}, Failed: true, Updated: time.Now()}
 	w := request(s, "GET", "/screen1")
 	page := w.Body.String()
 	if strings.Contains(page, "<script>test") || !strings.Contains(page, "&lt;script&gt;test") || !strings.Contains(page, "data-stale") || !strings.Contains(page, "CVE-2025-1234") {
@@ -330,7 +262,7 @@ func TestBriefingDelivery(t *testing.T) {
 	if response.Code != http.StatusNotModified || response.Body.Len() != 0 {
 		t.Error("unchanged feed should return 304")
 	}
-	for _, asset := range []string{"briefing.css", "briefing.js", "screen.css"} {
+	for _, asset := range []string{"briefing.css", "briefing.js"} {
 		if w := request(s, "GET", "/screen/"+asset); w.Code != 200 || w.Body.Len() == 0 {
 			t.Errorf("missing %s", asset)
 		}

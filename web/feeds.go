@@ -19,23 +19,13 @@ import (
 type briefItem struct {
 	ID, Title, URL, Severity, Score string
 	Description                     string
-	Publisher                       string
-	summary                         string
 	Published                       time.Time
 }
 
-type feedSource struct {
-	Publisher, URL string
-	News           bool
-}
-
-var sources = [...]feedSource{
-	{"CVE Feed", "https://cvefeed.io/rssfeed/severity/high.xml", false},
-	{"BleepingComputer", "https://www.bleepingcomputer.com/feed/", true},
-	{"The Hacker News", "https://feeds.feedburner.com/TheHackersNews", true},
-}
-
-const maxHeadlines = 24
+const (
+	cveFeedURL   = "https://cvefeed.io/rssfeed/severity/high.xml"
+	maxHeadlines = 24
+)
 
 var (
 	markup           = regexp.MustCompile(`<[^>]+>`)
@@ -78,16 +68,13 @@ func publication(s string) time.Time {
 }
 
 // RSS 2.0 nests items inside channel. RSS 1.0 uses RDF siblings and dc:date.
-func parseRSS(r io.Reader, source feedSource) ([]briefItem, error) {
+func parseRSS(r io.Reader) ([]briefItem, error) {
 	type entry struct {
-		Title       string   `xml:"title"`
-		Link        string   `xml:"link"`
-		Description string   `xml:"description"`
-		PubDate     string   `xml:"pubDate"`
-		Date        string   `xml:"date"`
-		Categories  []string `xml:"category"`
-		Author      string   `xml:"author"`
-		Creator     string   `xml:"creator"`
+		Title       string `xml:"title"`
+		Link        string `xml:"link"`
+		Description string `xml:"description"`
+		PubDate     string `xml:"pubDate"`
+		Date        string `xml:"date"`
 	}
 	var doc struct {
 		Items []entry `xml:"channel>item"`
@@ -97,7 +84,6 @@ func parseRSS(r io.Reader, source feedSource) ([]briefItem, error) {
 		return nil, err
 	}
 	var result []briefItem
-	hasNews := false
 	for _, raw := range append(doc.Items, doc.RDF...) {
 		title := plainText(raw.Title)
 		desc := plainText(raw.Description)
@@ -105,26 +91,14 @@ func parseRSS(r io.Reader, source feedSource) ([]briefItem, error) {
 		if item.Published.IsZero() {
 			item.Published = publication(raw.Date)
 		}
-		if source.News {
-			// A valid edition containing only promotions isn't a network outage.
-			if title != "" {
-				hasNews = true
-			}
-			labels := strings.Join(raw.Categories, " ") + " " + raw.Author + " " + raw.Creator
-			if !isIncident(title, desc, raw.Link, labels) {
-				continue
-			}
-			item.Title, item.Publisher, item.summary = title, source.Publisher, desc
-		} else {
-			item.ID = bulletinID.FindString(title)
-			item.Title = strings.TrimLeft(strings.TrimPrefix(title, item.ID), " -:–—")
-			if match := severityPattern.FindStringSubmatch(desc); match != nil {
-				item.Score, item.Severity = match[1], strings.ToUpper(match[2])
-			}
-			item.Description = cveDescription(desc, item.Title)
-			if item.Title == "" {
-				item.Title, item.Description = item.Description, ""
-			}
+		item.ID = bulletinID.FindString(title)
+		item.Title = strings.TrimLeft(strings.TrimPrefix(title, item.ID), " -:–—")
+		if match := severityPattern.FindStringSubmatch(desc); match != nil {
+			item.Score, item.Severity = match[1], strings.ToUpper(match[2])
+		}
+		item.Description = cveDescription(desc, item.Title)
+		if item.Title == "" {
+			item.Title, item.Description = item.Description, ""
 		}
 		if item.Title == "" {
 			continue
@@ -134,31 +108,28 @@ func parseRSS(r io.Reader, source feedSource) ([]briefItem, error) {
 		}
 		result = append(result, item)
 	}
-	if len(result) == 0 && !hasNews {
+	if len(result) == 0 {
 		return nil, errors.New("no usable RSS items")
 	}
 	return result, nil
 }
 
-type feedState struct {
-	Items   []briefItem
-	Updated time.Time
-	Failed  bool
+type feedView struct {
+	Items          []briefItem
+	Updated        time.Time
+	Critical, High int
+	Failed         bool
 }
 
-type feedView struct {
-	feedState
-	Online, Total  int
-	Critical, High int
-	Loading        bool
+func (v feedView) Loading() bool {
+	return v.Updated.IsZero() && !v.Failed
 }
 
 type feedCache struct {
 	client *http.Client
 	mu     sync.Mutex
-	views  [len(sources)]feedState
-	news   []briefItem
-	next   [len(sources)]time.Time
+	view   feedView
+	next   time.Time
 }
 
 func newFeedCache() *feedCache {
@@ -173,51 +144,19 @@ func newFeedCache() *feedCache {
 	}}
 }
 
-// Only active dashboards trigger work. A kiosk never waits for a publisher,
-// and overlapping browser polls share the same in-flight fetch per source.
-func (c *feedCache) snapshot(now time.Time) [2]feedView {
-	var data [len(sources)]feedState
-	var news []briefItem
-	if c != nil {
-		c.mu.Lock()
-		data, news = c.views, c.news
-		for i := range sources {
-			if !now.Before(c.next[i]) {
-				c.next[i] = now.Add(10 * time.Minute)
-				go c.refresh(i)
-			}
-		}
-		c.mu.Unlock()
+// Only Screen 1 triggers a refresh. All kiosks share the last good edition
+// while the next one downloads.
+func (c *feedCache) snapshot(now time.Time) feedView {
+	if c == nil {
+		return feedView{}
 	}
-	var panels [2]feedView
-	panels[0].Items, panels[1].Items = data[0].Items, news
-	for _, item := range panels[0].Items {
-		switch item.Severity {
-		case "CRITICAL":
-			panels[0].Critical++
-		case "HIGH":
-			panels[0].High++
-		}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if !now.Before(c.next) {
+		c.next = now.Add(10 * time.Minute)
+		go c.refresh()
 	}
-	for i, source := range sources {
-		panel := &panels[0]
-		if source.News {
-			panel = &panels[1]
-		}
-		panel.Total++
-		if data[i].Updated.After(panel.Updated) {
-			panel.Updated = data[i].Updated
-		}
-		switch {
-		case data[i].Failed:
-			panel.Failed = true
-		case data[i].Updated.IsZero():
-			panel.Loading = true
-		default:
-			panel.Online++
-		}
-	}
-	return panels
+	return c.view
 }
 
 // Pick the newest distinct CVEs before grouping them, so an older critical
@@ -242,33 +181,37 @@ func latestCVEs(items []briefItem) []briefItem {
 	return selected
 }
 
-func (c *feedCache) refresh(i int) {
-	source := sources[i]
-	items, err := c.fetch(source)
-	if err == nil && !source.News {
+func (c *feedCache) refresh() {
+	items, err := c.fetch()
+	if err == nil {
 		items = latestCVEs(items)
 		if len(items) == 0 {
 			err = errors.New("no usable high or critical CVEs")
 		}
 	}
 	if err != nil {
-		log.Printf("%s unavailable: %v", source.Publisher, err)
-	}
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if err != nil {
-		c.views[i].Failed = true // Retain the last good edition for this publisher.
+		log.Printf("CVE Feed unavailable: %v", err)
+		c.mu.Lock()
+		c.view.Failed = true
+		c.mu.Unlock()
 		return
 	}
-	c.views[i] = feedState{Items: items, Updated: time.Now().UTC()}
-	if source.News {
-		// Publish one immutable edition shared by every kiosk.
-		c.news = mergeIncidents(c.views[1].Items, c.views[2].Items)
+	view := feedView{Items: items, Updated: time.Now().UTC()}
+	for _, item := range items {
+		switch item.Severity {
+		case "CRITICAL":
+			view.Critical++
+		case "HIGH":
+			view.High++
+		}
 	}
+	c.mu.Lock()
+	c.view = view
+	c.mu.Unlock()
 }
 
-func (c *feedCache) fetch(source feedSource) ([]briefItem, error) {
-	req, err := http.NewRequest(http.MethodGet, source.URL, nil)
+func (c *feedCache) fetch() ([]briefItem, error) {
+	req, err := http.NewRequest(http.MethodGet, cveFeedURL, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -283,7 +226,7 @@ func (c *feedCache) fetch(source feedSource) ([]briefItem, error) {
 	}
 	const maxBytes = 4 << 20
 	limited := &io.LimitedReader{R: res.Body, N: maxBytes + 1}
-	items, err := parseRSS(limited, source)
+	items, err := parseRSS(limited)
 	if limited.N == 0 {
 		return nil, errors.New("feed exceeds size limit")
 	}

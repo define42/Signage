@@ -8,6 +8,7 @@ web/*
 web/*_test.go
 !web/screen.html
 !web/screen.css
+!web/screen.js
 !web/briefing.html
 !web/briefing.css
 !web/briefing.js

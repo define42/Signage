@@ -17,7 +17,7 @@ func TestScreenAssetVersions(t *testing.T) {
 		files         []string
 	}{
 		{"1", briefVersion, []string{"briefing.html", "briefing.js", "briefing.css"}},
-		{"2", screenVersion, []string{"screen.html", "screen.css", "briefing.js"}},
+		{"2", screenVersion, []string{"screen.html", "screen.css", "screen.js", "briefing.js"}},
 	} {
 		if !validVersion.MatchString(screen.version) {
 			t.Fatalf("invalid version %q", screen.version)
@@ -51,28 +51,21 @@ func TestScreenAssetVersions(t *testing.T) {
 func TestBriefingVersionIgnoresHeadlines(t *testing.T) {
 	s := testServer(t)
 	s.feeds = newFeedCache()
-	for i := range sources {
-		s.feeds.next[i] = time.Now().Add(time.Hour)
-	}
 	s.feeds.client.Transport = feedTransport(briefingRSS)
+	flights := request(s, "GET", "/screen2")
+	if !s.feeds.next.IsZero() {
+		t.Fatal("opening the map must not trigger an RSS fetch")
+	}
+
+	s.feeds.next = time.Now().Add(time.Hour)
 	cves := request(s, "GET", "/screen1")
-	news := request(s, "GET", "/screen2")
-	s.feeds.refresh(0)
+	s.feeds.refresh()
 	updated := request(s, "GET", "/screen1")
 	if cves.Header().Get("ETag") == updated.Header().Get("ETag") ||
 		!strings.Contains(updated.Body.String(), `data-version="`+briefVersion+`"`) {
 		t.Fatal("new CVEs should change the ETag but keep the same asset version")
 	}
-	if news.Header().Get("ETag") != request(s, "GET", "/screen2").Header().Get("ETag") {
-		t.Fatal("new CVEs should not change the news edition")
-	}
-	s.feeds.refresh(1)
-	updatedNews := request(s, "GET", "/screen2")
-	if news.Header().Get("ETag") == updatedNews.Header().Get("ETag") ||
-		!strings.Contains(updatedNews.Body.String(), `data-version="`+screenVersion+`"`) {
-		t.Fatal("new headlines should change the ETag but keep the same asset version")
-	}
-	if updated.Header().Get("ETag") != request(s, "GET", "/screen1").Header().Get("ETag") {
-		t.Fatal("new headlines should not change the CVE edition")
+	if flights.Header().Get("ETag") != request(s, "GET", "/screen2").Header().Get("ETag") {
+		t.Fatal("new CVEs should not reload the flight map")
 	}
 }

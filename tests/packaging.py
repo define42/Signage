@@ -88,22 +88,26 @@ def check_web(port, releases, public):
     assert home.status == 302 and home.headers["Location"] == "/screen/1/"
     home.read()
     get("/healthz")
-    for asset in ("briefing.css", "screen.css", "briefing.js"):
+    for asset in ("briefing.css", "screen.css", "briefing.js", "screen.js"):
         assert get(f"/screen/{asset}").strip(), asset
     assert "Custom test page" in get("/custom/")
     screens = {
         1: ("<h1>CVE briefing</h1>", "/screen/briefing.css", "/screen/briefing.js"),
-        2: ("<h1>Security incidents</h1>", "/screen/screen.css", "/screen/briefing.js"),
+        2: ('<iframe', 'title="Live flights over Denmark"',
+            'data-url="https://adsb.lol/?lat=56.15&amp;lon=11.4',
+            "/screen/screen.css", "/screen/briefing.js", "/screen/screen.js"),
     }
     for number, expected in screens.items():
         for path in (f"/screen/{number}/", f"/screen{number}"):
             html = get(path)
             for value in expected:
                 assert value in html, (path, value)
+            if number == 1:
+                assert "adsb.lol" not in html and "/screen/screen.js" not in html, path
 
     write_page(public, "screen/1", "Override test page")
     assert "Override test page" in get("/screen/1/")
-    assert "<h1>Security incidents</h1>" in get("/screen/2/")
+    assert 'title="Live flights over Denmark"' in get("/screen/2/")
 
     for model, release in releases.items():
         image_size = (release / "boot.img").stat().st_size
