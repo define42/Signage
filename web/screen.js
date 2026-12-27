@@ -22,7 +22,9 @@ function view() {
 function drawMap() {
   const {size, left, top} = view();
   if (!size) return;
-  positionVessels(size, left, top);
+  // Both overlays use XYZ tile coordinates, independent of the base map zoom.
+  positionOverlay(radar, size / 2 ** 6, 32, 19, 4, left, top);
+  positionOverlay(vessels, size / 2 ** 7, 65, 38, 6, left, top);
   const zoom = Math.round(Math.log2(size / 256));
   const tile = size / 2 ** zoom;
   map.replaceChildren();
@@ -36,6 +38,12 @@ function drawMap() {
       map.append(img);
     }
   }
+}
+
+function positionOverlay(layer, tile, x, y, columns, left, top) {
+  layer.style.left = (x * tile - left) + "px";
+  layer.style.top = (y * tile - top) + "px";
+  layer.style.width = (columns * tile) + "px";
 }
 
 const roles = new Map(Array.from(document.querySelectorAll(".legend [data-role]"),
@@ -279,14 +287,6 @@ function shipOverlap(bounds, left, top, right, bottom) {
   return covered;
 }
 
-function positionVessels(size, left, top) {
-  // The overlay spans six columns of zoom-7 tiles, starting at tile (65, 38).
-  const tile = size / 2 ** 7;
-  vessels.style.left = (65 * tile - left) + "px";
-  vessels.style.top = (38 * tile - top) + "px";
-  vessels.style.width = (6 * tile) + "px";
-}
-
 async function updateVessels() {
   if (loadingVessels) return;
   loadingVessels = true;
@@ -323,6 +323,86 @@ async function updateVessels() {
   }
 }
 
+const radar = document.querySelector("#radar");
+const radarStatus = document.querySelector("#radar-status");
+const radarOpacity = document.querySelector("#radar-opacity");
+let radarTime = 0;
+let radarRequest;
+
+function setRadarOpacity() {
+  const opacity = radarOpacity.valueAsNumber;
+  const wasOff = radar.hidden;
+  radar.hidden = !opacity;
+  radar.style.opacity = opacity / 100;
+  document.querySelector('output[for="radar-opacity"]').value = opacity + "%";
+  radarOpacity.setAttribute("aria-valuetext", opacity ? opacity + "%" : "Off");
+  if (!opacity) {
+    radarRequest?.abort();
+    radarStatus.textContent = "Off";
+    radar.replaceChildren();
+    radarTime = 0;
+  } else if (wasOff) {
+    radarStatus.textContent = "Connecting";
+    updateRadar();
+  }
+}
+
+function setupRadar() {
+  // A URL preset survives the Pi's browser profile reset on reboot.
+  let preset = new URLSearchParams(location.search).get("radar");
+  try {
+    preset ??= localStorage.getItem("radarOpacity");
+  } catch { /* Storage is optional on kiosks. */ }
+  if (/^(100|[0-9]{1,2})$/.test(preset)) radarOpacity.value = preset;
+  setRadarOpacity();
+  radarOpacity.addEventListener("input", () => {
+    setRadarOpacity();
+    try {
+      localStorage.setItem("radarOpacity", radarOpacity.value);
+    } catch { /* The slider also works without storage. */ }
+  });
+  updateRadar();
+}
+
+async function updateRadar() {
+  if (radar.hidden || radarRequest && !radarRequest.signal.aborted) return;
+  const request = new AbortController();
+  radarRequest = request;
+  let url;
+  try {
+    const response = await fetch("/screen/radar.png", {
+      headers: radarTime ? {"If-Modified-Since": new Date(radarTime).toUTCString()} : {},
+      signal: AbortSignal.any([request.signal, AbortSignal.timeout(10000)]),
+      redirect: "error", cache: "no-store"
+    });
+    if (response.status !== 304) {
+      const observed = Date.parse(response.headers.get("Last-Modified"));
+      if (!response.ok || !observed || Date.now() - observed > 20 * 60000) throw new Error();
+      url = URL.createObjectURL(await response.blob());
+      const image = new Image();
+      image.alt = "";
+      image.src = url;
+      await image.decode();
+      if (request.signal.aborted) return;
+      radar.replaceChildren(image);
+      radarTime = observed;
+    }
+    if (request.signal.aborted) return;
+    if (response.headers.get("X-Radar-Cached") || Date.now() - radarTime > 20 * 60000) throw new Error();
+    radarStatus.textContent = new Date(radarTime).toISOString().slice(11, 16) + " UTC";
+  } catch {
+    if (request.signal.aborted) return;
+    if (Date.now() - radarTime > 20 * 60000) {
+      radar.replaceChildren();
+      radarTime = 0;
+    }
+    radarStatus.textContent = radarTime ? "Cached " + new Date(radarTime).toISOString().slice(11, 16) : "Offline";
+  } finally {
+    if (url) URL.revokeObjectURL(url);
+    if (radarRequest === request) radarRequest = null;
+  }
+}
+
 function updateTraffic() {
   updateAircraft();
   updateVessels();
@@ -333,12 +413,14 @@ function clock() {
 }
 
 drawMap();
+setupRadar();
 updateTraffic();
 updateTemperatures();
 clock();
 setInterval(clock, 1000);
 setInterval(updateTraffic, 30000);
 setInterval(updateTemperatures, 60000);
+setInterval(updateRadar, 60000);
 
 // Chromium can resize several times as the Pi enters fullscreen.
 let resizeTimer;
@@ -353,4 +435,5 @@ window.addEventListener("online", () => {
   drawMap();
   updateTraffic();
   updateTemperatures();
+  updateRadar();
 });

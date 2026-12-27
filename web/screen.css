@@ -55,8 +55,8 @@ body { overflow: hidden }
   transform-origin: left center;
   transform: translateY(-50%) rotate(var(--angle));
 }
-#vessels { position: absolute; pointer-events: none }
-#vessels img { display: block; width: 100% }
+#radar, #vessels { position: absolute; pointer-events: none }
+#radar img, #vessels img { display: block; width: 100% }
 #map img, .plane, .plane svg, .label { position: absolute }
 .plane { font-size: clamp(6px, .75vmin, 16px) }
 .plane svg {
@@ -116,11 +116,32 @@ body { overflow: hidden }
   border-radius: 50%;
   background: var(--aircraft-color);
 }
+.radar-controls, .radar-controls label, .rain-scale, .no-coverage {
+  display: flex;
+  align-items: center;
+  gap: .45em;
+}
+.radar-controls { flex-wrap: wrap; gap: .6em 1em }
+#radar-status { min-width: 6.3em }
+.rain-scale i {
+  width: 5em;
+  height: .7em;
+  border-radius: .2em;
+  background: linear-gradient(90deg, #91e4ff, #5ed7ff, #0af, #0080ff, #05f, #7a0087);
+}
+.no-coverage::before {
+  content: "";
+  width: 1em;
+  height: .8em;
+  background: repeating-linear-gradient(135deg, #81919c 0 3px, #263745 3px 4px);
+}
+#radar-opacity { width: 8em; margin: 0; font: inherit; accent-color: #69ceff; cursor: pointer }
+.radar-controls output { min-width: 4ch; text-align: right; font-variant-numeric: tabular-nums }
 footer {
   position: absolute;
   right: 0;
   bottom: 0;
-  max-width: 39vw;
+  max-width: 38vw;
   text-align: right;
   background: #07121deb;
   padding: .25em .5em;
@@ -151,7 +172,7 @@ time {
   font-variant-numeric: tabular-nums;
 }
 @media (max-width: 720px) {
-  .legend { bottom: 4rem; max-width: calc(100vw - 4rem) }
+  .legend { bottom: 5rem; max-width: calc(100vw - 4rem) }
   footer { max-width: 100vw }
   header { gap: .45em; font-size: .9rem }
 }

@@ -58,6 +58,7 @@ type server struct {
 	aircraft       aircraftCache
 	vessels        vesselCache
 	temperatures   temperatureCache
+	radar          radarCache
 	mount          string
 }
 
@@ -188,6 +189,11 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.renderScreen(w, r, 1)
 	case "/screen/2/":
 		s.renderScreen(w, r, 2)
+	case "/screen/radar.png":
+		w.Header().Set("Content-Type", "image/png")
+		if r.Method != http.MethodHead {
+			s.radar.serve(w, r)
+		}
 	case "/screen/temperatures.json":
 		w.Header().Set("Content-Type", "application/json")
 		if r.Method != http.MethodHead {

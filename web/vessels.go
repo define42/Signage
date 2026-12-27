@@ -116,7 +116,7 @@ func vesselOverlay(data []byte, now time.Time) []byte {
 	slices.SortFunc(markers, func(a, b vesselMarker) int {
 		return cmp.Compare(a.size, b.size)
 	})
-	// Six by four tiles starting at (65, 38). See positionVessels in screen.js.
+	// Six by four tiles starting at (65, 38). See drawMap in screen.js.
 	var svg bytes.Buffer
 	svg.WriteString(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="16640 9728 1536 1024" stroke="#081d30" stroke-linejoin="round"><defs><path id="bow" d="M0 -7L4 6L0 4L-4 6Z"/></defs>`)
 	for _, m := range markers {

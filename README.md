@@ -21,7 +21,7 @@ Each browser has its own profile. The supervisor hides the cursor, disables scre
 ## Built-in displays
 
 <a href="docs/security-briefing.png"><img src="docs/security-briefing.png" height="360" alt="Screen 1 showing 24 CVEs in portrait, grouped by severity"></a>
-<a href="docs/flights-denmark.png"><img src="docs/flights-denmark.png" height="360" alt="Screen 2 showing aircraft, ships and air and harbour water temperatures on a map of Denmark"></a>
+<a href="docs/flights-denmark.png"><img src="docs/flights-denmark.png" height="360" alt="Screen 2 showing aircraft, ships, temperatures and rain radar on a map of Denmark"></a>
 
 **Screen 1** shows the 24 newest distinct High and Critical vulnerabilities from [CVE Feed](https://cvefeed.io/rssfeed/severity/high.xml) together, without scrolling. Critical entries come first, newest first within each severity. The counts reflect the entries on screen. Each row shows the CVE ID, severity, CVSS score, linked title and publication time in UTC. Titles can take up to three lines. Open the title for the full description.
 
@@ -29,7 +29,7 @@ Turn the first monitor **90° clockwise**, with its original top edge on the rig
 
 The Go server fetches CVEs from `cvefeed.io` over HTTPS every 10 minutes while Screen 1 is open. Kiosks share the last successful results in memory. **Cached** means the latest fetch failed and those results are still on screen.
 
-**Screen 2** shows aircraft, ships and temperatures on one full-screen landscape map of Denmark, including Bornholm. The feeds update independently, so an outage in one leaves the others running.
+**Screen 2** shows aircraft, ships, temperatures and rain radar on one full-screen landscape map of Denmark, including Bornholm. The feeds update independently, so an outage in one leaves the others running.
 
 **Aircraft** point in the direction of travel. Larger aircraft have larger icons. The map uses the greater of length and wingspan for each model in the [FAA Aircraft Characteristics Database](https://www.faa.gov/airports/engineering/aircraft_char_database). It compresses the size differences for readability. If the model is missing, the map uses the ADS-B category or a standard icon size. One box beneath each aircraft shows its callsign and departure and arrival airport codes, with altitude in metres and ground speed in km/t in smaller text. A dash means the route or speed is unknown. In crowded areas, aircraft take turns showing their labels every 30 seconds. Labels that would cover an aircraft stay hidden.
 
@@ -47,7 +47,13 @@ The server checks [Open Waters AIS](https://openwaters.io/ais/) every 30 seconds
 
 The server checks [DMI Open Data](https://www.dmi.dk/friedata/dokumentation/terms-of-use) every ten minutes while the map is open. The legend shows the latest observation time in UTC for each type. Readings expire after 45 minutes. The map selects stations and rounds their observations to one decimal place under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 
-Allow outbound HTTPS from the server to `api.adsb.lol`, `ais.openwaters.io` and `opendataapi.dmi.dk` and from the Pi to `api.adsbdb.com` and `tile.openstreetmap.org`. Personal use works without a key. Business displays need [Open Waters commercial access](https://openwaters.io/ais/pricing/) through a plan with area coverage or a qualifying receiver contribution.
+**Rain radar** shows the latest [MET Norway precipitation observations](https://beta.yr-maps.met.no/concepts) beneath the traffic and temperature markers. Pale blue indicates light precipitation. Deeper blue and purple indicate heavier precipitation. Diagonal lines mark areas without coverage. The legend shows the scan time in UTC. Scans usually arrive every five minutes and can lag behind current conditions. If a refresh fails, **Cached** marks the last complete scan. The map removes scans older than 20 minutes.
+
+Use the **Opacity** slider in the lower-left legend. It starts at 55%. Set it to 0% to hide the radar and stop requests, or 100% for full color. The browser remembers changes when local storage is available. To set the starting value on a Pi after every reboot, use a URL preset such as `SIGNAGE_PAGE_2=/screen/2/?radar=35` when building the Pi image. A preset takes precedence over the stored value on page load.
+
+The server checks the radar index at most once a minute and shares a single image across kiosks. It joins the [Yr Maps](https://beta.yr-maps.met.no/usage) tiles, makes dry areas transparent and adds the coverage pattern under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+
+Allow outbound HTTPS from the server to `api.adsb.lol`, `ais.openwaters.io`, `opendataapi.dmi.dk` and `tiles.yr.no` and from the Pi to `api.adsbdb.com` and `tile.openstreetmap.org`. Personal use works without a key. Business displays need [Open Waters commercial access](https://openwaters.io/ais/pricing/) through a plan with area coverage or a qualifying receiver contribution.
 
 Flight data by [ADSB.lol](https://adsb.lol/), routes by [ADSBDB](https://www.adsbdb.com/) and map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright). ADSB.lol and OpenStreetMap data use the [Open Database License](https://opendatacommons.org/licenses/odbl/1-0/).
 

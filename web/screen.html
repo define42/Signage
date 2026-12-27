@@ -12,6 +12,7 @@
 <body>
   <main class="flights" aria-label="Flights and ships around Denmark">
     <div id="map" aria-hidden="true"></div>
+    <div id="radar" aria-hidden="true"></div>
     <div id="temperatures" role="group" aria-label="Station temperatures in Celsius"></div>
     <div id="vessels" aria-hidden="true"></div>
     <div id="aircraft"></div>
@@ -67,6 +68,16 @@
           Harbour water <span id="water-time"></span>
         </li>
       </ul>
+      <strong>Rain radar</strong>
+      <div class="radar-controls">
+        <span id="radar-status">Connecting</span>
+        <span class="rain-scale">Light <i></i> Heavy</span>
+        <span class="no-coverage">No data</span>
+        <label for="radar-opacity">Opacity
+          <input id="radar-opacity" type="range" min="0" max="100" value="55" aria-label="Rain radar opacity">
+          <output for="radar-opacity">55%</output>
+        </label>
+      </div>
     </div>
     <footer>
       <a href="https://adsb.lol/">ADSB.lol</a> ·
@@ -74,8 +85,10 @@
       <a href="https://openwaters.io/ais/">Open Waters AIS</a> ·
       Data: <a href="https://www.aishub.net/">AISHub contributors</a> ·
       <a href="https://openwaters.io/ais/faq/license/">AIS licenses</a><br>
-      Rounded temperatures from <a href="https://www.dmi.dk/friedata/dokumentation/terms-of-use">DMI</a>
-      (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>) ·
+      Temperatures from <a href="https://www.dmi.dk/friedata/dokumentation/terms-of-use">DMI</a> ·
+      Radar from <a href="https://beta.yr-maps.met.no/concepts">MET Norway</a>
+      (adapted,
+      <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>) ·
       <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a>
     </footer>
   </main>
