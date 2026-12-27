@@ -39,7 +39,7 @@ The UTC clock runs continuously. **Flights** and **Ships** show the UTC times of
 
 **Ships** appear without text labels. Arrows point along the reported heading, falling back to course over ground. A dot means neither is available. Marker size increases with the square root of the reported length so small boats remain visible. Missing lengths use the sum of the distances from the antenna to the bow and stern when available, otherwise a 25 m reference size.
 
-The ship legend shows AIS vessel types. **Blue** indicates passenger ships, **green** cargo, **red** tankers, **orange** fishing vessels, **purple** pleasure craft and **white** other or unknown types.
+Ships and aircraft share **yellow** for passengers and **orange** for cargo. The ship legend also uses **red** for tankers, **blue** for fishing vessels, **purple** for pleasure craft and **white** for other or unknown AIS types.
 
 The server checks [Open Waters AIS](https://openwaters.io/ais/) every 30 seconds while the map is open. It draws reports from the last five minutes and sends only the marker image to browsers. **Ships cached** means the latest lookup failed and the previous image remains visible for up to five minutes. **Ships offline** means there is no recent image to show. Coverage varies by receiver and source. This display is for information only and is unsuitable for navigation.
 

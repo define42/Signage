@@ -82,6 +82,7 @@ body { overflow: hidden }
 .route { display: block; min-height: 1lh; min-width: 6.5em }
 .route:empty::before { content: "—"; color: #b6c8d6 }
 .label small { display: block; font-size: .8em; color: #ffe599; margin-top: .15em }
+/* Passenger and cargo use the same colors as the AIS markers in vessels.go. */
 [data-role="passenger"] { --aircraft-color: #fc0 }
 [data-role="cargo"] { --aircraft-color: #ff781f }
 [data-role="military"] { --aircraft-color: #ff4048 }
