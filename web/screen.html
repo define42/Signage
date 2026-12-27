@@ -15,7 +15,7 @@
     <div id="aircraft"></div>
     <template>
       <div class="plane">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#jet"/></svg>
+        <svg viewBox="0 0 24 24" role="img"><use href="#jet"/></svg>
         <div class="label">
           <strong></strong>
           <span class="route"></span>
@@ -31,6 +31,14 @@
       <time></time>
       <span id="status">Connecting</span>
     </header>
+    <ul class="legend" aria-label="Estimated aircraft types">
+      <li data-role="passenger">Passenger</li>
+      <li data-role="cargo">Cargo</li>
+      <li data-role="military">Military</li>
+      <li data-role="private">Private / Business</li>
+      <li data-role="helicopter">Helicopter</li>
+      <li data-role="unknown">Unknown</li>
+    </ul>
     <footer>
       <a href="https://adsb.lol/">ADSB.lol</a> ·
       <a href="https://www.adsbdb.com/">ADSBDB</a> ·

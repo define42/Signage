@@ -37,6 +37,8 @@ function drawMap() {
   }
 }
 
+const roles = new Map(Array.from(document.querySelectorAll(".legend li"),
+  item => [item.dataset.role, item.textContent]));
 const routes = new Map();
 let markers = [];
 
@@ -52,6 +54,8 @@ function drawAircraft() {
     node.style.left = x + "px";
     node.style.top = y + "px";
     const icon = node.querySelector("svg");
+    icon.dataset.role = roles.has(plane.role) ? plane.role : "unknown";
+    icon.setAttribute("aria-label", roles.get(icon.dataset.role));
     // Only the SVG uses this scale. Its em-based offsets keep it centred.
     icon.style.fontSize = `max(5px, ${plane.iconScale ?? 1}em)`;
     icon.style.transform = `rotate(${plane.track ?? 0}deg)`;
@@ -70,7 +74,7 @@ function drawAircraft() {
 // Keep all the details together below the aircraft, clear of other markers.
 function placeLabels() {
   if (!markers.length) return;
-  const occupied = ["header", "footer"].map(s => document.querySelector(s).getBoundingClientRect());
+  const occupied = ["header", ".legend", "footer"].map(s => document.querySelector(s).getBoundingClientRect());
   // Measure before moving any labels to avoid repeated layout on the Pi.
   const sizes = markers.map(({x, y, icon, label}) => {
     const gap = icon.clientWidth / 2;

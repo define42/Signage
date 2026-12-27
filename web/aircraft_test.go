@@ -40,6 +40,33 @@ func TestAircraftIconScale(t *testing.T) {
 	}
 }
 
+func TestAircraftRole(t *testing.T) {
+	for _, tc := range []struct {
+		model, category, flight string
+		flags                   uint
+		want                    string
+	}{
+		{"EC35", "A7", "", 5, "military"},
+		{"F16", "A6", "", 0, "military"},
+		{"", "a7", "SAS123", 0, "helicopter"},
+		{" r44 ", "", "", 0, "helicopter"},
+		{"BLCF", "A5", "", 0, "cargo"},
+		{"B763", "A5", " fdx42 ", 0, "cargo"},
+		{"B763", "A5", "SAS123", 2, "passenger"},
+		{"B763", "A5", "FDXYZ", 0, "unknown"},
+		{"B77L", "A5", "QTR123", 0, "unknown"},
+		{"A20N", "A3", "", 0, "passenger"},
+		{"A320", "A3", "NJE3AB", 0, "private"},
+		{"C172", "A1", "", 0, "private"},
+		{"", "A6", "", 0, "unknown"},
+		{"", "", "", 0, "unknown"},
+	} {
+		if got := aircraftRole(tc.model, tc.category, tc.flight, tc.flags); got != tc.want {
+			t.Errorf("role for %+v = %q", tc, got)
+		}
+	}
+}
+
 func TestNearbyAircraft(t *testing.T) {
 	const sample = `{"ac":[
 		{"hex":"AA00B1","lat":56.15,"lon":15.4,"seen_pos":1,"alt_baro":25000},
@@ -56,8 +83,8 @@ func TestNearbyAircraft(t *testing.T) {
 		{"hex":"cc0006","lat":54,"lon":11,"seen_pos":1,"alt_baro":3500}
 	]}`
 	want := []aircraft{
-		{IconScale: 1.5, Hex: "aa00b1", Flight: "SAS123", Lat: 56.15, Lon: 12.8, Track: new(183.2), Altitude: 7620, Speed: new(929)},
-		{IconScale: 0.65, Hex: "000002", Lat: 57.15, Lon: 11.4, Track: new(0.0), Altitude: 244, Speed: new(0)},
+		{Role: "passenger", IconScale: 1.5, Hex: "aa00b1", Flight: "SAS123", Lat: 56.15, Lon: 12.8, Track: new(183.2), Altitude: 7620, Speed: new(929)},
+		{Role: "unknown", IconScale: 0.65, Hex: "000002", Lat: 57.15, Lon: 11.4, Track: new(0.0), Altitude: 244, Speed: new(0)},
 	}
 	if got := nearbyAircraft([]byte(sample)); !reflect.DeepEqual(got, want) {
 		t.Fatalf("unexpected aircraft: %+v", got)
@@ -87,7 +114,7 @@ func TestSharedAircraftLookup(t *testing.T) {
 			w := httptest.NewRecorder()
 			c.serve(w)
 			if w.Code != http.StatusOK || w.Header().Get("Content-Type") != "application/json" ||
-				strings.TrimSpace(w.Body.String()) != `[{"iconScale":1,"hex":"abc123","lat":56,"lon":11,"altitude":914}]` {
+				strings.TrimSpace(w.Body.String()) != `[{"role":"unknown","iconScale":1,"hex":"abc123","lat":56,"lon":11,"altitude":914}]` {
 				t.Errorf("unexpected response %v %q", w.Header(), w.Body)
 			}
 		})

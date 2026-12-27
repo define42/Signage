@@ -14,7 +14,7 @@ body { overflow: hidden }
   height: 2em;
   left: -1em;
   top: -1em;
-  fill: #fc0;
+  fill: var(--aircraft-color);
   stroke: #15191b;
   stroke-width: .85;
   stroke-linejoin: round;
@@ -32,6 +32,35 @@ body { overflow: hidden }
 .route { display: block; min-height: 1lh; min-width: 6.5em }
 .route:empty::before { content: "—"; color: #b6c8d6 }
 .label small { display: block; font-size: .8em; color: #ffe599; margin-top: .15em }
+[data-role="passenger"] { --aircraft-color: #fc0 }
+[data-role="cargo"] { --aircraft-color: #ff781f }
+[data-role="military"] { --aircraft-color: #ff4048 }
+[data-role="private"] { --aircraft-color: #409cff }
+[data-role="helicopter"] { --aircraft-color: #45e77a }
+[data-role="unknown"] { --aircraft-color: #fff }
+.legend {
+  position: absolute;
+  bottom: 1rem;
+  left: 1rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: .55em 1em;
+  max-width: 55vw;
+  margin: 0;
+  padding: .65em .9em;
+  background: #070b10ed;
+  border: 1px solid #ffffff40;
+  border-radius: .6em;
+  font-size: max(11px, .65rem);
+}
+.legend li { display: flex; align-items: center; gap: .4em }
+.legend li::before {
+  content: "";
+  width: .75em;
+  height: .75em;
+  border-radius: 50%;
+  background: var(--aircraft-color);
+}
 footer {
   position: absolute;
   right: 0;
