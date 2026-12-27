@@ -20,7 +20,7 @@ type vesselType struct {
 var vesselTypes = []vesselType{
 	{60, 69, "Passenger", "#fc0"},
 	{70, 79, "Cargo", "#ff781f"},
-	{80, 89, "Tanker", "#ff5059"},
+	{80, 89, "Tanker", "#00f5d4"},
 	{30, 30, "Fishing", "#36a3ff"},
 	{36, 37, "Pleasure", "#cd88ff"},
 	{0, 0, "Other", "#fff"},
