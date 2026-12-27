@@ -10,10 +10,10 @@ body { overflow: hidden }
 #map img, .plane, .plane svg, .label { position: absolute }
 .plane { font-size: clamp(6px, .75vmin, 16px) }
 .plane svg {
-  width: 2em;
-  height: 2em;
-  left: -1em;
-  top: -1em;
+  width: 3em;
+  height: 3em;
+  left: -1.5em;
+  top: -1.5em;
   fill: var(--aircraft-color);
   stroke: #15191b;
   stroke-width: .85;
