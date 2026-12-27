@@ -11,15 +11,16 @@ function clock() {
 clock();
 setInterval(clock, 1000);
 
-let current = 0;
+const manual = matchMedia("(max-width: 650px), (prefers-reduced-motion: reduce)");
+const viewDuration = 60000; // Both columns travel one viewport height per minute.
+const pause = select("#pause");
 let paused = false;
-let timer;
 
 // Prefer complete sentences. CSS still limits an unusually long first sentence.
 const sentences = Intl.Segmenter && new Intl.Segmenter("en", {granularity: "sentence"});
-function fitDescriptions() {
+function fitDescriptions(root) {
   if (!sentences) return;
-  for (const p of document.querySelectorAll(".high li:not([hidden]) .description")) {
+  for (const p of root.querySelectorAll(".description")) {
     if (p.title) p.textContent = p.title;
     if (p.scrollHeight <= p.clientHeight + 1) continue;
     p.title = p.textContent;
@@ -34,43 +35,75 @@ function fitDescriptions() {
     }
   }
 }
-window.addEventListener("resize", fitDescriptions);
+window.addEventListener("resize", () => fitDescriptions(document));
 
-function showPage(step = 0) {
-  const lists = [...document.querySelectorAll("ol")];
-  const pages = list => Math.ceil(list.children.length / Number(list.dataset.size));
-  const count = Math.max(1, ...lists.map(pages));
-  current = (current + step + count) % count;
-  for (const list of lists) {
-    const size = Number(list.dataset.size);
-    const start = (current % pages(list)) * size;
-    [...list.children].forEach((row, i) => { row.hidden = i < start || i >= start + size; });
-  }
-  fitDescriptions();
-  select(".pager").hidden = count === 1;
-  select("#page").textContent = "Page " + (current + 1) + " / " + count;
-  const steps = select("#steps");
-  steps.replaceChildren();
-  for (let i = 0; i < count; i++) {
-    const bar = document.createElement("span");
-    if (i === current) bar.className = "active";
-    steps.append(bar);
-  }
+// Keep the same story at the top when new entries arrive ahead of it.
+function scrollPosition(panel) {
+  const list = panel.querySelector("ol");
+  const motion = list?.getAnimations()[0];
+  if (!motion) return;
+  const items = list.querySelectorAll("li:not([aria-hidden])");
+  const row = motion.effect.getComputedTiming().progress * items.length;
+  return {row, href: items[Math.floor(row)]?.querySelector("a")?.href};
 }
 
-function rotate(step) {
-  showPage(step);
-  clearInterval(timer);
-  if (!paused) timer = setInterval(() => showPage(1), 30000);
+function startScroll(panel, position) {
+  const list = panel.querySelector("ol");
+  if (!list) return;
+  fitDescriptions(list);
+  const rows = Number(getComputedStyle(list).getPropertyValue("--rows"));
+  const items = [...list.children];
+  if (manual.matches || items.length <= rows) return;
+
+  // Repeat just the first window so the end of the animation matches its start.
+  for (const item of items.slice(0, rows)) {
+    const copy = item.cloneNode(true);
+    copy.setAttribute("aria-hidden", "true");
+    for (const link of copy.querySelectorAll("a")) link.tabIndex = -1;
+    list.append(copy);
+  }
+  list.parentElement.classList.add("scrolling");
+  const distance = items.length / rows;
+  const motion = list.animate([
+    {transform: "translateY(0)"}, {transform: `translateY(-${distance * 100}%)`}
+  ], {duration: distance * viewDuration, iterations: Infinity});
+  if (position) {
+    const index = items.findIndex(item => position.href && item.querySelector("a")?.href === position.href);
+    const row = index < 0 ? position.row : index + position.row % 1;
+    motion.currentTime = row * viewDuration / rows;
+  }
+  if (paused) motion.pause();
 }
-select("#next").onclick = () => rotate(1);
-select("#back").onclick = () => rotate(-1);
-select("#pause").onclick = () => {
-  paused = !paused;
-  select("#pause").setAttribute("aria-label", paused ? "Resume rotation" : "Pause rotation");
+
+function updateControl() {
+  pause.hidden = !select(".scrolling");
+  pause.setAttribute("aria-label", paused ? "Resume scrolling" : "Pause scrolling");
   select("#pause path").setAttribute("d", paused ? "M6 4l9 6-9 6z" : "M7 5v10M13 5v10");
-  rotate(0);
+}
+pause.onclick = () => {
+  paused = !paused;
+  for (const list of document.querySelectorAll(".scrolling ol")) {
+    for (const motion of list.getAnimations()) {
+      if (paused) motion.pause();
+      else motion.play();
+    }
+  }
+  updateControl();
 };
+
+function layout() {
+  for (const panel of document.querySelectorAll("main section")) {
+    const viewport = panel.querySelector(".viewport");
+    if (!viewport) continue;
+    viewport.getAnimations({subtree: true}).forEach(motion => motion.cancel());
+    viewport.querySelectorAll("li[aria-hidden]").forEach(copy => copy.remove());
+    viewport.classList.remove("scrolling");
+    viewport.scrollTop = 0;
+    startScroll(panel);
+  }
+  updateControl();
+}
+manual.addEventListener("change", layout);
 
 function feedStatus(offline = false) {
   const panels = [...document.querySelectorAll("section")];
@@ -109,11 +142,16 @@ async function refresh() {
         previous.setAttribute("data-stale", "");
         previous.dataset.online = "0";
         previous.toggleAttribute("data-loading", panel.hasAttribute("data-loading"));
-      } else {
+      } else if (previous.dataset.updated !== panel.dataset.updated ||
+                 previous.dataset.online !== panel.dataset.online ||
+                 previous.hasAttribute("data-loading") !== panel.hasAttribute("data-loading") ||
+                 previous.hasAttribute("data-stale") !== panel.hasAttribute("data-stale")) {
+        const position = scrollPosition(previous);
         previous.replaceWith(panel);
+        startScroll(panel, position);
       }
     }
-    showPage();
+    updateControl();
     feedStatus();
   } catch {
     retry = 15000;
@@ -121,6 +159,6 @@ async function refresh() {
   }
   setTimeout(refresh, retry);
 }
-rotate(0);
+layout();
 feedStatus();
 setTimeout(refresh, select("[data-loading]") ? 2000 : 60000);

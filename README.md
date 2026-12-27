@@ -22,9 +22,11 @@ Each browser has its own profile. The supervisor hides the cursor, disables scre
 
 ## Screen 1 security briefing
 
-Screen 1 shows up to four high and critical CVEs on the left and eight security incidents on the right, newest first. Each CVE has a bold title with a description below it when available. The kiosk shows up to four lines of the description, ending on a complete sentence when possible. Select a linked title to read the full report.
+Screen 1 shows high and critical CVEs on the left and security incidents on the right, newest first. Each CVE has a bold title with a smaller description below it when available. The kiosk shows up to four lines of the description, ending on a complete sentence when possible. Select a linked title to read the full report.
 
-Both columns advance every 30 seconds. They stack on narrow or portrait displays. Use the arrows or pause button when viewing from a computer. Publication times are in UTC.
+Both lists scroll up at the same speed under fixed headings. One column height takes a minute, so a new CVE enters every 15 seconds and a new incident every 7.5 seconds. Each list loops independently and stays still if all its entries fit. The pause button stops or resumes both lists. Publication times are in UTC.
+
+The columns stack on portrait displays. On screens up to 650 pixels wide or when the browser requests reduced motion, scroll manually. To adjust the kiosk speed, change `viewDuration` in [briefing.js](web/briefing.js) and rebuild the server. A larger value in milliseconds slows both lists down.
 
 | Section | Source |
 | --- | --- |

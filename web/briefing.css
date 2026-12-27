@@ -28,7 +28,7 @@ svg {
   height: 1em;
   width: 1em;
 }
-header, footer, .heading, .meta, .clock, .pager, .sync, #steps, #status {
+header, footer, .heading, .meta, .clock, .sync, #status {
   display: flex;
   align-items: center;
 }
@@ -86,16 +86,20 @@ h2 { font-size: 2.45rem; letter-spacing: -.023em }
   font-weight: bold;
 }
 .publisher { margin-left: auto }
+.high { --rows: 4 }
+.news { --rows: 8 }
+.viewport { flex: 1; min-height: 0; overflow-y: auto }
+.viewport.scrolling {
+  overflow: clip;
+  mask-image: linear-gradient(transparent, black 1.5rem, black calc(100% - 1.5rem), transparent);
+}
 ol {
   list-style: none;
-  flex: 1;
+  height: 100%;
   padding: 0 2.2rem;
-  display: grid;
-  grid-auto-rows: minmax(0, 1fr);
-  min-height: 0;
 }
-li { min-height: 0; min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: .58rem }
-li:not([hidden]) ~ li:not([hidden]) { border-top: 1px solid var(--rule) }
+li { height: calc(100% / var(--rows)); display: flex; flex-direction: column; justify-content: center; gap: .58rem }
+li:not(:last-child) { border-bottom: 1px solid var(--rule) }
 [hidden] { display: none }
 .meta { gap: 1.15rem; min-height: 2.22rem }
 b { font: bold 1.86rem/1.1 var(--mono) }
@@ -132,10 +136,6 @@ time { font-size: 1.6rem; font-variant-numeric: tabular-nums; white-space: nowra
 footer { justify-content: space-between; font-size: 1.6rem; font-variant-numeric: tabular-nums }
 .sync { gap: .8rem }
 .sync svg { font-size: 1.95rem }
-.pager { gap: 1.25rem }
-#steps { gap: .45rem }
-#steps span { width: 2.8rem; height: .42rem; background: var(--rule); border-radius: .3rem }
-#steps .active { background: currentColor }
 button {
   background: none;
   color: inherit;
@@ -147,7 +147,6 @@ button {
   cursor: pointer;
 }
 button:hover, button:focus-visible { outline: 2px solid currentColor }
-#pause { border-left: 1px solid var(--rule); padding-left: 1.7rem }
 #pause svg { stroke-width: 2.8 }
 @media (7/5 < aspect-ratio <= 5/3) {
   .high .title, .description { -webkit-line-clamp: 3 }
@@ -157,7 +156,7 @@ button:hover, button:focus-visible { outline: 2px solid currentColor }
 }
 @media (max-aspect-ratio: 6/5) {
   :root { font-size: min(.7vh, 1.05vw) }
-  body { grid-template-rows: 8rem 1fr 5rem }
+  body { grid-template-rows: 8rem minmax(0, 1fr) 5rem }
   main { grid-template-columns: minmax(0, 1fr); grid-template-rows: repeat(2, minmax(0, 1fr)); gap: 1rem }
   .heading { min-height: 4.75rem }
   li { gap: .3rem }
@@ -180,9 +179,10 @@ button:hover, button:focus-visible { outline: 2px solid currentColor }
   .cached { font-size: 1rem }
   .shield { width: 3.3rem }
   #time { font-size: 2.3rem }
-  #date, #steps, #status { display: none }
-  ol { padding: 0 1.5rem; grid-auto-rows: auto }
-  li { padding: 1.35rem 0; gap: .6rem }
+  #date, #status { display: none }
+  .viewport { flex: auto; overflow: visible }
+  ol { height: auto; padding: 0 1.5rem }
+  li { height: auto; padding: 1.35rem 0; gap: .6rem }
   .title, .description { display: block }
   .empty { min-height: 10rem }
 }

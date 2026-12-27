@@ -34,24 +34,25 @@
         {{if .Publisher}}<span class="publisher">{{.Publisher}}</span>{{end}}
       </div>
       {{if .Items}}
-      {{$size := 8}}{{if eq .Key "high"}}{{$size = 4}}{{end}}
-      <ol data-size="{{$size}}">
-        {{range $i, $item := .Items}}
-        <li{{if ge $i $size}} hidden{{end}}>
-          <div class="meta">
-            {{if .Publisher}}
-            <b>{{.Publisher}}</b>
-            {{else}}
-            <b>{{if .ID}}{{.ID}}{{else}}Advisory{{end}}</b>
-            {{if .Severity}}<span class="level {{.Severity}}">{{.Severity}} <strong>{{.Score}}</strong></span>{{end}}
-            {{end}}
-            {{if not .Published.IsZero}}<time datetime="{{.Published.Format "2006-01-02T15:04:05Z07:00"}}">{{.Published.Format "02 Jan · 15:04"}}</time>{{end}}
-          </div>
-          <div class="title">{{if .URL}}<a href="{{.URL}}" target="_blank" rel="noopener noreferrer">{{.Title}}</a>{{else}}{{.Title}}{{end}}</div>
-          {{with .Description}}<p class="description">{{.}}</p>{{end}}
-        </li>
-        {{end}}
-      </ol>
+      <div class="viewport">
+        <ol>
+          {{range .Items}}
+          <li>
+            <div class="meta">
+              {{if .Publisher}}
+              <b>{{.Publisher}}</b>
+              {{else}}
+              <b>{{if .ID}}{{.ID}}{{else}}Advisory{{end}}</b>
+              {{if .Severity}}<span class="level {{.Severity}}">{{.Severity}} <strong>{{.Score}}</strong></span>{{end}}
+              {{end}}
+              {{if not .Published.IsZero}}<time datetime="{{.Published.Format "2006-01-02T15:04:05Z07:00"}}">{{.Published.Format "02 Jan · 15:04"}}</time>{{end}}
+            </div>
+            <div class="title">{{if .URL}}<a href="{{.URL}}" target="_blank" rel="noopener noreferrer">{{.Title}}</a>{{else}}{{.Title}}{{end}}</div>
+            {{with .Description}}<p class="description">{{.}}</p>{{end}}
+          </li>
+          {{end}}
+        </ol>
+      </div>
       {{else if .Loading}}
       <p class="empty">Loading {{.Heading}}…</p>
       {{else if .Online}}
@@ -67,15 +68,9 @@
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6v5h-5m5 0A8 8 0 0 0 5 8M4 18v-5h5m-5 0a8 8 0 0 0 15 3"/></svg>
       <span id="updated">Checking sources</span>
     </div>
-    <div class="pager" hidden>
-      <button id="back" type="button" aria-label="Previous page"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m12 5-5 5 5 5"/></svg></button>
-      <span id="page"></span>
-      <div id="steps"></div>
-      <button id="next" type="button" aria-label="Next page"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m8 5 5 5-5 5"/></svg></button>
-      <button id="pause" type="button" aria-label="Pause rotation">
-        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7 5v10M13 5v10"/></svg>
-      </button>
-    </div>
+    <button id="pause" type="button" aria-label="Pause scrolling" hidden>
+      <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7 5v10M13 5v10"/></svg>
+    </button>
   </footer>
 </body>
 </html>

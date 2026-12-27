@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -207,8 +208,9 @@ func TestBriefingColumns(t *testing.T) {
 	if !ok || !strings.Contains(high, `<section class="high"`) || !strings.Contains(high, "Product security update") {
 		t.Fatal("expected High & critical followed by Security incidents")
 	}
-	if !strings.Contains(high, `<ol data-size="4"`) || !strings.Contains(news, `<ol data-size="8"`) {
-		t.Error("expected four CVEs and eight incidents per page")
+	if strings.Count(page, "<button") != 1 || !strings.Contains(page, `aria-label="Pause scrolling"`) ||
+		strings.Contains(page, `id="page"`) || strings.Contains(page, "data-size=") {
+		t.Error("expected one pause control and no pagination")
 	}
 	_, afterTitle, _ := strings.Cut(high, "Product security update")
 	row, _, _ := strings.Cut(afterTitle, "</li>")
@@ -224,6 +226,33 @@ func TestBriefingColumns(t *testing.T) {
 	}
 	if strings.Contains(news, "Advisory") || strings.Contains(news, "CVE-") {
 		t.Error("unexpected vulnerability label in Security incidents")
+	}
+}
+
+func TestBriefingScrollLists(t *testing.T) {
+	s := testServer(t)
+	s.feeds = newFeedCache()
+	for i := range sources {
+		s.feeds.next[i] = time.Now().Add(time.Hour)
+	}
+	for i := range maxHeadlines {
+		s.feeds.views[0].Items = append(s.feeds.views[0].Items, briefItem{Title: fmt.Sprintf("Update %02d", i)})
+		s.feeds.news = append(s.feeds.news, briefItem{Title: fmt.Sprintf("Incident %02d", i), Publisher: "News"})
+	}
+
+	page := request(s, "GET", "/screen/1/").Body.String()
+	high, news, _ := strings.Cut(page, `<section class="news"`)
+	for label, column := range map[string]string{"Update": high, "Incident": news} {
+		rows := strings.Split(column, "<li>")
+		if !strings.Contains(column, `class="viewport"`) || len(rows)-1 != maxHeadlines {
+			t.Fatalf("%s column should render all %d rows without hiding any", label, maxHeadlines)
+		}
+		for i, row := range rows[1:] {
+			title := fmt.Sprintf("%s %02d", label, i)
+			if !strings.Contains(row, title) || strings.Count(column, title) != 1 {
+				t.Errorf("expected %q exactly once in row %d", title, i+1)
+			}
+		}
 	}
 }
 
