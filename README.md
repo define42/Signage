@@ -21,7 +21,7 @@ Each browser has its own profile. The supervisor hides the cursor, disables scre
 ## Built-in displays
 
 <a href="docs/security-briefing.png"><img src="docs/security-briefing.png" height="360" alt="Screen 1 showing 24 CVEs in portrait, grouped by severity"></a>
-<a href="docs/flights-denmark.png"><img src="docs/flights-denmark.png" height="360" alt="Screen 2 showing aircraft with flight details and color-coded ships on one map of Denmark"></a>
+<a href="docs/flights-denmark.png"><img src="docs/flights-denmark.png" height="360" alt="Screen 2 showing aircraft, ships and air and harbour water temperatures on a map of Denmark"></a>
 
 **Screen 1** shows the 24 newest distinct High and Critical vulnerabilities from [CVE Feed](https://cvefeed.io/rssfeed/severity/high.xml) together, without scrolling. Critical entries come first, newest first within each severity. The counts reflect the entries on screen. Each row shows the CVE ID, severity, CVSS score, linked title and publication time in UTC. Titles can take up to three lines. Open the title for the full description.
 
@@ -29,7 +29,7 @@ Turn the first monitor **90° clockwise**, with its original top edge on the rig
 
 The Go server fetches CVEs from `cvefeed.io` over HTTPS every 10 minutes while Screen 1 is open. Kiosks share the last successful results in memory. **Cached** means the latest fetch failed and those results are still on screen.
 
-**Screen 2** shows aircraft and ships on one full-screen landscape map of Denmark, including Bornholm. The two feeds update independently, so an outage in one leaves the other running.
+**Screen 2** shows aircraft, ships and temperatures on one full-screen landscape map of Denmark, including Bornholm. The feeds update independently, so an outage in one leaves the others running.
 
 **Aircraft** point in the direction of travel. Larger aircraft have larger icons. The map uses the greater of length and wingspan for each model in the [FAA Aircraft Characteristics Database](https://www.faa.gov/airports/engineering/aircraft_char_database). It compresses the size differences for readability. If the model is missing, the map uses the ADS-B category or a standard icon size. One box beneath each aircraft shows its callsign and departure and arrival airport codes, with altitude in metres and ground speed in km/t in smaller text. A dash means the route or speed is unknown. In crowded areas, aircraft take turns showing their labels every 30 seconds. Labels that would cover an aircraft stay hidden.
 
@@ -43,7 +43,11 @@ The ship legend shows AIS vessel types. **Blue** indicates passenger ships, **gr
 
 The server checks [Open Waters AIS](https://openwaters.io/ais/) every 30 seconds while the map is open. It draws reports from the last five minutes and sends only the marker image to browsers. **Ships cached** means the latest lookup failed and the previous image remains visible for up to five minutes. **Ships offline** means there is no recent image to show. Coverage varies by receiver and source. This display is for information only and is unsuitable for navigation.
 
-Allow outbound HTTPS from the server to `api.adsb.lol` and `ais.openwaters.io` and from the Pi to `api.adsbdb.com` and `tile.openstreetmap.org`. Personal use works without a key. Business displays need [Open Waters commercial access](https://openwaters.io/ais/pricing/) through a plan with area coverage or a qualifying receiver contribution.
+**Temperatures** appear in °C at up to 20 Danish stations. Amber thermometers show [air temperature](https://www.dmi.dk/friedata/dokumentation/meteorological-observations-data) two metres above ground. Blue waves show [water temperature](https://www.dmi.dk/friedata/dokumentation/oceanographic-observations-data) a few metres below the surface inside a harbour. The dot marks the station. In busy areas the map hides readings to keep traffic visible.
+
+The server checks [DMI Open Data](https://www.dmi.dk/friedata/dokumentation/terms-of-use) every ten minutes while the map is open. The legend shows the latest observation time in UTC for each type. Readings expire after 45 minutes. The map selects stations and rounds their observations to one decimal place under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+
+Allow outbound HTTPS from the server to `api.adsb.lol`, `ais.openwaters.io` and `opendataapi.dmi.dk` and from the Pi to `api.adsbdb.com` and `tile.openstreetmap.org`. Personal use works without a key. Business displays need [Open Waters commercial access](https://openwaters.io/ais/pricing/) through a plan with area coverage or a qualifying receiver contribution.
 
 Flight data by [ADSB.lol](https://adsb.lol/), routes by [ADSBDB](https://www.adsbdb.com/) and map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright). ADSB.lol and OpenStreetMap data use the [Open Database License](https://opendatacommons.org/licenses/odbl/1-0/).
 

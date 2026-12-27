@@ -15,7 +15,7 @@ Use a current Linux installation with Docker Engine and the Docker Compose v2 pl
 
 Allow inbound TCP 80 and 443 in the cloud firewall. Keep port 80 publicly reachable for certificate issuance and renewal. Limit SSH to your administrative network. For a new hostname, point the DNS A record directly at the Droplet. For an existing hostname, wait until step 3 to move DNS. Remove stale AAAA records or configure IPv6 correctly.
 
-Allow outbound HTTPS from the Droplet to `cvefeed.io` for Screen 1 and to `api.adsb.lol` and `ais.openwaters.io` for Screen 2. The Pi needs outbound HTTPS to `tile.openstreetmap.org` and `api.adsbdb.com` for the [map and airport codes](../README.md#built-in-displays).
+Allow outbound HTTPS from the Droplet to `cvefeed.io` for Screen 1 and to `api.adsb.lol`, `ais.openwaters.io` and `opendataapi.dmi.dk` for Screen 2. The Pi needs outbound HTTPS to `tile.openstreetmap.org` and `api.adsbdb.com` for the [map and airport codes](../README.md#built-in-displays).
 
 For an existing checkout, run `git fetch origin`, `git switch main` and `git pull --ff-only`. Keep your `.env` and compare it with the [template](../deploy/droplet.env.example). Use the following commands only for a new installation.
 

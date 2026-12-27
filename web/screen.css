@@ -7,6 +7,54 @@
 body, h1 { margin: 0 }
 body { overflow: hidden }
 #map { opacity: .7 }
+#temperatures { isolation: isolate }
+.air { --accent: #ffcb74 }
+.water { --accent: #7de6ff }
+.air svg, .water svg {
+  width: 1.15em;
+  height: 1.15em;
+  fill: none;
+  stroke: var(--accent);
+  stroke-linecap: round;
+  stroke-width: 2.2;
+}
+#temperatures > div {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  width: max-content;
+  gap: .3em;
+  padding: .23em .55em .23em .38em;
+  font-size: clamp(10px, 1.35vmin, 30px);
+  font-weight: bold;
+  font-variant-numeric: tabular-nums;
+  color: var(--accent);
+  background: #0a1a28ed;
+  border: 1px solid currentColor;
+  border-radius: 2em;
+  box-shadow: 0 .1em .3em #0003;
+}
+#temperatures > div::before, #temperatures > div::after {
+  content: "";
+  position: absolute;
+  left: var(--pin-x);
+  top: var(--pin-y);
+  background: currentColor;
+}
+#temperatures > div::before {
+  width: .38em;
+  height: .38em;
+  border-radius: 50%;
+  border: 1px solid #0a1a28;
+  transform: translate(-50%, -50%);
+}
+#temperatures > div::after {
+  z-index: -1;
+  height: max(1px, .1em);
+  width: var(--distance);
+  transform-origin: left center;
+  transform: translateY(-50%) rotate(var(--angle));
+}
 #vessels { position: absolute; pointer-events: none }
 #vessels img { display: block; width: 100% }
 #map img, .plane, .plane svg, .label { position: absolute }
@@ -57,7 +105,8 @@ body { overflow: hidden }
 }
 .legend strong { color: #c8d6e0 }
 .legend ul { display: flex; flex-wrap: wrap; gap: .4em 1em; padding: 0; margin: 0 }
-.legend svg { width: 1em; height: 1em; transform: rotate(30deg) }
+.ship-types svg { width: 1em; height: 1em; transform: rotate(30deg) }
+.legend span { color: #b6c8d6; font-variant-numeric: tabular-nums }
 .legend li { display: flex; align-items: center; gap: .4em }
 .legend [data-role]::before {
   content: "";
@@ -76,7 +125,7 @@ footer {
   padding: .25em .5em;
   font-size: max(11px, .55em);
 }
-a { color: inherit }
+a { color: inherit; white-space: nowrap }
 .updates { display: grid; gap: .1em; font-size: .6em; color: #c8d6e0; font-variant-numeric: tabular-nums }
 header {
   position: absolute;

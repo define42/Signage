@@ -12,6 +12,7 @@
 <body>
   <main class="flights" aria-label="Flights and ships around Denmark">
     <div id="map" aria-hidden="true"></div>
+    <div id="temperatures" role="group" aria-label="Station temperatures in Celsius"></div>
     <div id="vessels" aria-hidden="true"></div>
     <div id="aircraft"></div>
     <template>
@@ -46,9 +47,25 @@
         <li data-role="unknown">Unknown</li>
       </ul>
       <strong>Ships</strong>
-      <ul aria-label="Vessel types">
+      <ul class="ship-types" aria-label="Vessel types">
         {{range .VesselTypes}}<li><svg viewBox="-7 -7 14 14" aria-hidden="true"><path fill="{{.Color}}" d="M0 -7L4 6L0 4L-4 6Z"/></svg>{{.Name}}</li>
         {{end}}
+      </ul>
+      <strong>Temp.</strong>
+      <ul aria-label="Temperatures">
+        <li class="air">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M9 13V5a3 3 0 0 1 6 0v8a5 5 0 1 1-6 0Z M12 9v8"/>
+            <circle cx="12" cy="17" r="1"/>
+          </svg>
+          Air <span id="air-time"></span>
+        </li>
+        <li class="water">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M2 6q2.5-3 5 0t5 0t5 0t5 0M2 12q2.5-3 5 0t5 0t5 0t5 0M2 18q2.5-3 5 0t5 0t5 0t5 0"/>
+          </svg>
+          Harbour water <span id="water-time"></span>
+        </li>
       </ul>
     </div>
     <footer>
@@ -56,7 +73,9 @@
       <a href="https://www.adsbdb.com/">ADSBDB</a> ·
       <a href="https://openwaters.io/ais/">Open Waters AIS</a> ·
       Data: <a href="https://www.aishub.net/">AISHub contributors</a> ·
-      <a href="https://openwaters.io/ais/faq/license/">AIS licenses</a> ·
+      <a href="https://openwaters.io/ais/faq/license/">AIS licenses</a><br>
+      Rounded temperatures from <a href="https://www.dmi.dk/friedata/dokumentation/terms-of-use">DMI</a>
+      (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>) ·
       <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a>
     </footer>
   </main>

@@ -40,6 +40,7 @@ func TestRenderedScreens(t *testing.T) {
 		2: {
 			`aria-label="Flights and ships around Denmark"`, `id="map"`, `id="vessels"`, `id="aircraft"`,
 			`aria-label="Vessel types"`, `id="vessel-status"`, `Open Waters AIS`,
+			`id="temperatures"`, `id="air-time"`, `id="water-time"`, "Harbour water", "DMI", "CC BY 4.0",
 			`class="legend"`, `data-role="passenger"`, `data-role="cargo"`, `data-role="military"`,
 			`data-role="private"`, `data-role="helicopter"`, `data-role="unknown"`,
 			`href="/screen/screen.css"`, `src="/screen/briefing.js"`, `src="/screen/screen.js"`,

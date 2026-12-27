@@ -57,6 +57,7 @@ type server struct {
 	feeds          *feedCache
 	aircraft       aircraftCache
 	vessels        vesselCache
+	temperatures   temperatureCache
 	mount          string
 }
 
@@ -187,6 +188,11 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.renderScreen(w, r, 1)
 	case "/screen/2/":
 		s.renderScreen(w, r, 2)
+	case "/screen/temperatures.json":
+		w.Header().Set("Content-Type", "application/json")
+		if r.Method != http.MethodHead {
+			s.temperatures.serve(w)
+		}
 	case "/screen/vessels.svg":
 		if r.Method == http.MethodHead {
 			w.Header().Set("Content-Type", "image/svg+xml")

@@ -5,7 +5,7 @@ const statusLabel = document.querySelector("#status");
 let planes = [];
 let updated;
 
-// Use the same Web Mercator coordinates for the tiles and both marker layers.
+// Use the same Web Mercator coordinates for all layers.
 function project(lat, lon, size) {
   const y = Math.asinh(Math.tan(lat * Math.PI / 180));
   return [(lon + 180) / 360 * size, (1 - y / Math.PI) / 2 * size];
@@ -74,11 +74,11 @@ function drawAircraft() {
 
 // Keep all the details together below the aircraft, clear of other markers.
 function placeLabels() {
-  if (!markers.length) return;
   for (const {label} of markers) label.hidden = false;
   const occupied = ["header", ".legend", "footer"].map(s => document.querySelector(s).getBoundingClientRect());
   const shipBounds = vessels.getBoundingClientRect();
   // Measure before moving any labels to avoid repeated layout on the Pi.
+  const temperatureSizes = stations.map(({node}) => node.getBoundingClientRect());
   const sizes = markers.map(({x, y, icon, label}) => {
     const gap = icon.clientWidth / 2;
     occupied.push({left: x - gap, right: x + gap, top: y - gap, bottom: y + gap});
@@ -113,6 +113,81 @@ function placeLabels() {
       label.hidden = true;
     }
   });
+  placeTemperatures(occupied, shipBounds, temperatureSizes);
+}
+
+const temperatures = document.querySelector("#temperatures");
+let stations = [];
+
+// Give traffic first choice of space. The dot stays on the station even if
+// the reading needs to move to the other side of a busy harbour.
+function placeTemperatures(occupied, shipBounds, sizes) {
+  const {size, left, top} = view();
+  stations.forEach(({lat, lon, node}, i) => {
+    const [px, py] = project(lat, lon, size);
+    const x = px - left, y = py - top;
+    const {width, height} = sizes[i];
+    const padding = height * .12;
+    node.style.visibility = "hidden";
+    for (const gap of [.4, .9, 1.4]) {
+      const across = width / 2 + height * gap;
+      const above = height * (.5 + gap);
+      const offsets = [[0, -above], [0, above], [across, 0], [-across, 0],
+        [-width / 2, -above], [width / 2, -above], [-width / 2, above], [width / 2, above]];
+      for (const [dx, dy] of offsets) {
+        const labelX = x + dx - width / 2, labelY = y + dy - height / 2;
+        // Reserve the connecting line as well so the dot cannot end up
+        // behind an aircraft label or another temperature.
+        const bounds = {
+          left: Math.min(x, labelX) - padding, top: Math.min(y, labelY) - padding,
+          right: Math.max(x, labelX + width) + padding, bottom: Math.max(y, labelY + height) + padding
+        };
+        if (bounds.left < 0 || bounds.top < 0 || bounds.right > innerWidth || bounds.bottom > innerHeight ||
+            occupied.some(box => bounds.left < box.right && bounds.right > box.left &&
+              bounds.top < box.bottom && bounds.bottom > box.top) ||
+            shipOverlap(shipBounds, labelX, labelY, labelX + width, labelY + height)) continue;
+        node.style.left = labelX + "px";
+        node.style.top = labelY + "px";
+        node.style.setProperty("--pin-x", (x - labelX - 1) + "px");
+        node.style.setProperty("--pin-y", (y - labelY - 1) + "px");
+        node.style.setProperty("--distance", Math.hypot(dx, dy) + "px");
+        node.style.setProperty("--angle", Math.atan2(dy, dx) + "rad");
+        node.style.visibility = "visible";
+        occupied.push(bounds);
+        return;
+      }
+    }
+  });
+}
+
+async function updateTemperatures() {
+  try {
+    const response = await fetch("/screen/temperatures.json", {
+      signal: AbortSignal.timeout(8000), redirect: "error", cache: "no-store"
+    });
+    if (!response.ok) throw new Error();
+    stations = (await response.json()).map(({kind, name, lat, lon, celsius, observed}) => {
+      const node = document.createElement("div");
+      node.className = kind;
+      const value = celsius.toFixed(1) + "°C";
+      const timestamp = new Date(observed);
+      node.append(document.querySelector(`.legend .${kind} svg`).cloneNode(true), value);
+      node.title = `${name} · ${kind} ${value} · ${timestamp.toISOString().slice(11, 16)} UTC`;
+      node.setAttribute("role", "img");
+      node.setAttribute("aria-label", node.title);
+      return {node, kind, lat, lon, observed: timestamp.getTime()};
+    });
+  } catch {
+    // The kiosk may lose its connection while the other layers keep running.
+    stations = stations.filter(s => Date.now() - s.observed <= 45 * 60000);
+  }
+  temperatures.replaceChildren(...stations.map(s => s.node));
+  for (const kind of ["air", "water"]) {
+    const latest = Math.max(...stations.filter(s => s.kind === kind).map(s => s.observed));
+    document.querySelector(`#${kind}-time`).textContent =
+      Number.isFinite(latest) ? new Date(latest).toISOString().slice(11, 16) : "offline";
+  }
+  placeLabels();
 }
 
 // Keep one lookup in flight, even if the screen resizes during a request.
@@ -239,6 +314,7 @@ async function updateVessels() {
     if (Date.now() - lastVesselUpdate > 300000) {
       vessels.replaceChildren();
       shipMask = null;
+      placeLabels();
     }
     vesselStatus.textContent = vessels.firstChild ? "Ships cached" : "Ships offline";
   } finally {
@@ -258,9 +334,11 @@ function clock() {
 
 drawMap();
 updateTraffic();
+updateTemperatures();
 clock();
 setInterval(clock, 1000);
 setInterval(updateTraffic, 30000);
+setInterval(updateTemperatures, 60000);
 
 // Chromium can resize several times as the Pi enters fullscreen.
 let resizeTimer;
@@ -274,4 +352,5 @@ window.addEventListener("resize", () => {
 window.addEventListener("online", () => {
   drawMap();
   updateTraffic();
+  updateTemperatures();
 });
