@@ -19,7 +19,7 @@
     <div class="clock"><span id="date"></span><strong id="time"></strong><small>UTC</small></div>
   </header>
   <main>
-    {{range .}}
+    {{range $feed := .}}
     <section class="{{.Key}}" data-updated="{{if not .Updated.IsZero}}{{.Updated.Unix}}{{end}}" {{if .Failed}}data-stale{{end}}>
       <div class="heading">
         <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -34,14 +34,23 @@
         {{if ne .Key "nsa"}}<span class="publisher">{{.Publisher}}</span>{{end}}
       </div>
       {{if .Items}}
-      <ol data-size="{{if eq .Key "nsa"}}1{{else}}8{{end}}">
+      <ol data-size="8">
         {{range .Items}}
         <li>
+          {{if eq $feed.Key "nsa"}}
+          {{if not .Published.IsZero}}
+          <time class="meta" datetime="{{.Published.Format "2006-01-02T15:04:05Z07:00"}}">
+            <b>{{.Published.Format "02 Jan 2006"}}</b>
+            <span>{{.Published.Format "15:04"}}</span>
+          </time>
+          {{end}}
+          {{else}}
           <div class="meta">
             <b>{{if .ID}}{{.ID}}{{else}}Advisory{{end}}</b>
             {{if .Severity}}<span class="level {{.Severity}}">{{.Severity}} <strong>{{.Score}}</strong></span>{{end}}
             {{if not .Published.IsZero}}<time datetime="{{.Published.Format "2006-01-02T15:04:05Z07:00"}}">{{.Published.Format "02 Jan · 15:04"}}</time>{{end}}
           </div>
+          {{end}}
           <div class="title">{{if .URL}}<a href="{{.URL}}" target="_blank" rel="noopener noreferrer">{{.Title}}</a>{{else}}{{.Title}}{{end}}</div>
         </li>
         {{end}}

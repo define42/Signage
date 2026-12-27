@@ -12,25 +12,21 @@ clock();
 setInterval(clock, 1000);
 
 let current = 0;
-let story = 0;
 let paused = false;
 let timer;
 
 function showPage(step = 0) {
   const lists = [...document.querySelectorAll("ol")];
   const pages = list => Math.ceil(list.children.length / Number(list.dataset.size));
-  const count = Math.max(1, ...lists.filter(list => list.dataset.size !== "1").map(pages));
+  const count = Math.max(1, ...lists.map(pages));
   current = (current + step + count) % count;
-  story += step;
   for (const list of lists) {
     const size = Number(list.dataset.size);
-    const total = pages(list);
-    const index = size === 1 ? story : current;
-    const start = ((index % total + total) % total) * size;
+    const start = (current % pages(list)) * size;
     [...list.children].forEach((row, i) => { row.hidden = i < start || i >= start + size; });
     list.classList.add("ready");
   }
-  select(".pager").hidden = !lists.some(list => pages(list) > 1);
+  select(".pager").hidden = count === 1;
   select("#page").textContent = "Page " + (current + 1) + " / " + count;
   const steps = select("#steps");
   steps.replaceChildren();

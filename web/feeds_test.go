@@ -118,6 +118,28 @@ func TestSharedRefreshAndRecovery(t *testing.T) {
 	}
 }
 
+func TestBriefingColumns(t *testing.T) {
+	s := testServer(t)
+	s.feeds = newFeedCache()
+	for i := range sources {
+		s.feeds.next[i] = time.Now().Add(time.Hour)
+	}
+	s.feeds.views[0].Items = []briefItem{{ID: "CVE-2026-1234", Title: "Product update"}}
+	s.feeds.views[1].Items = []briefItem{{Title: "Agency announcement", Published: time.Date(2026, 9, 10, 12, 0, 0, 0, time.UTC)}}
+
+	page := request(s, "GET", "/screen/1/").Body.String()
+	high, news, ok := strings.Cut(page, `<section class="nsa"`)
+	if !ok || !strings.Contains(high, `<section class="high"`) || !strings.Contains(high, "Product update") || !strings.Contains(news, "Agency announcement") {
+		t.Fatal("expected High & critical followed by NSA News with separate headlines")
+	}
+	if !strings.Contains(high, `<ol data-size="8"`) || !strings.Contains(news, `<ol data-size="8"`) {
+		t.Error("both columns should show up to eight items per page")
+	}
+	if !strings.Contains(news, "10 Sep 2026") || strings.Contains(news, "Advisory") || strings.Contains(news, "CVE-") {
+		t.Error("expected a full NSA publication date without a vulnerability label")
+	}
+}
+
 func TestBriefingDelivery(t *testing.T) {
 	s := testServer(t)
 	s.feeds = newFeedCache()

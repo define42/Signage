@@ -22,7 +22,7 @@ Each browser has its own profile. The supervisor hides the cursor, disables scre
 
 ## Screen 1 security briefing
 
-Screen 1 shows up to eight high and critical CVEs per page, newest first. The strip below shows one NSA headline. Pages advance every 20 seconds. Use the arrows or pause button when viewing from a computer. Publication times are in UTC. Select a linked headline to open the source.
+Screen 1 shows high and critical CVEs on the left and NSA News on the right. Each column shows up to eight items per page, newest first. Both columns advance every 20 seconds. They stack on narrow or portrait displays. Use the arrows or pause button when viewing from a computer. Publication times are in UTC. Select a linked headline to open the source.
 
 | Section | Source |
 | --- | --- |
@@ -31,7 +31,7 @@ Screen 1 shows up to eight high and critical CVEs per page, newest first. The st
 
 The server needs outbound HTTPS access to `cvefeed.io` and `www.nsa.gov`. All kiosks share one in-memory cache. While the page is open, Go checks both RSS feeds every 10 minutes. A failed refresh retains the last successful headlines with a **Cached** label. If no data is available yet, the panel retries automatically.
 
-The browser checks for updates once a minute and keeps the current page visible if the server goes offline. When upgrading from the five-feed dashboard or the original test page, reload Screen 1 once or restart the kiosk to load the new layout. No EEPROM change is required.
+The browser checks for updates once a minute and keeps the current page visible if the server goes offline. After deploying a layout change, reload Screen 1 once or restart the kiosk to load the new styles and script. No EEPROM change is required.
 
 ## Deploy on a DigitalOcean Droplet
 
