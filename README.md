@@ -21,7 +21,7 @@ Each browser has its own profile. The supervisor hides the cursor, disables scre
 ## Built-in displays
 
 <a href="docs/security-briefing.png"><img src="docs/security-briefing.png" height="360" alt="Screen 1 showing 24 CVEs in portrait, grouped by severity"></a>
-<a href="docs/flights-denmark.png"><img src="docs/flights-denmark.png" height="360" alt="Screen 2 showing a live flight map over Denmark in landscape"></a>
+<a href="docs/flights-denmark.png"><img src="docs/flights-denmark.png" height="360" alt="Screen 2 showing live flights over Denmark with trails colored by altitude"></a>
 
 **Screen 1** shows the 24 newest distinct High and Critical vulnerabilities from [CVE Feed](https://cvefeed.io/rssfeed/severity/high.xml) together, without scrolling. Critical entries come first, newest first within each severity. The counts reflect the entries on screen. Each row shows the CVE ID, severity, CVSS score, linked title and publication time in UTC. Titles can take up to three lines. Open the title for the full description.
 
@@ -31,7 +31,7 @@ The Go server fetches CVEs from `cvefeed.io` over HTTPS every 10 minutes while S
 
 **Screen 2** shows the [ADSB.lol](https://adsb.lol/) live flight map full-screen in landscape. The view fits Denmark from Skagen to Gedser, including Bornholm and some surrounding airspace. Yellow aircraft show the direction of travel. Callsigns and routes appear when available. The clock shows UTC.
 
-Dark blue lines trace up to 10 minutes of each aircraft’s recent flight path. A trail starts when the map receives the first positions for that aircraft. After a reload, allow a minute or two for the lines to grow beyond the aircraft icons.
+Each aircraft leaves a trail showing up to **60 minutes** of recent positions. Each segment is colored by the aircraft’s altitude at that point. The scale at the bottom of the map shows altitude in feet. Trails start building when the map loads and reset on reload. Allow a minute or two for them to extend beyond the aircraft icons.
 
 No login, subscription or API key is needed. The Pi's browser connects directly to the map provider. Allow outbound HTTPS from the Pi to `adsb.lol`, `api.adsb.lol` and `tile.openstreetmap.org`. Flight coverage depends on local receivers. If the browser goes offline, the page reloads the map when it comes back online.
 
