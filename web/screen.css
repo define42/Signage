@@ -8,7 +8,7 @@ body, h1 { margin: 0 }
 body { overflow: hidden }
 #map { opacity: .7 }
 #map img, .plane, .plane svg, .label { position: absolute }
-.plane { font-size: clamp(12px, 1.5vmin, 32px) }
+.plane { font-size: clamp(6px, .75vmin, 16px) }
 .plane svg {
   width: 2em;
   height: 2em;
