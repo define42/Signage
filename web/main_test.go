@@ -39,6 +39,7 @@ func TestRenderedScreens(t *testing.T) {
 		},
 		2: {
 			`<iframe title="Live flights over Denmark"`, `data-url="https://adsb.lol/?lat=56.15&amp;lon=11.4`,
+			`&amp;tempTrails=600&amp;`, `&amp;monochromeTracks=081f58&amp;`,
 			`sandbox="allow-scripts allow-same-origin"`, `referrerpolicy="no-referrer"`,
 			`href="/screen/screen.css"`, `src="/screen/briefing.js"`, `src="/screen/screen.js"`,
 		},
@@ -56,6 +57,10 @@ func TestRenderedScreens(t *testing.T) {
 			}
 			if number == 2 && w.Header().Get("Content-Security-Policy") != "frame-src https://adsb.lol" {
 				t.Errorf("GET %s must restrict frames to the map provider", path)
+			}
+			// In kiosk mode, allTracks toggles off the temporary trails on startup.
+			if number == 2 && strings.Contains(body, "allTracks") {
+				t.Errorf("GET %s disables the rolling flight paths", path)
 			}
 			if number == 2 && strings.Contains(body, "data-mount") {
 				t.Errorf("GET %s rotated screen 2", path)

@@ -31,6 +31,8 @@ The Go server fetches CVEs from `cvefeed.io` over HTTPS every 10 minutes while S
 
 **Screen 2** shows the [ADSB.lol](https://adsb.lol/) live flight map full-screen in landscape. The view fits Denmark from Skagen to Gedser, including Bornholm and some surrounding airspace. Yellow aircraft show the direction of travel. Callsigns and routes appear when available. The clock shows UTC.
 
+Dark blue lines trace up to 10 minutes of each aircraft’s recent flight path. A trail starts when the map receives the first positions for that aircraft. After a reload, allow a minute or two for the lines to grow beyond the aircraft icons.
+
 No login, subscription or API key is needed. The Pi's browser connects directly to the map provider. Allow outbound HTTPS from the Pi to `adsb.lol`, `api.adsb.lol` and `tile.openstreetmap.org`. Flight coverage depends on local receivers. If the browser goes offline, the page reloads the map when it comes back online.
 
 Flight data and map display by [ADSB.lol](https://www.adsb.lol/docs/open-data/free-adsb-api). Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright). Both data sources use the [Open Database License](https://opendatacommons.org/licenses/odbl/1-0/).
