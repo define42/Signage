@@ -206,3 +206,23 @@ func TestPi4PathsReservedAndNoSymlinks(t *testing.T) {
 		t.Error("served a symlinked Pi 4 image")
 	}
 }
+
+func TestAircraftEndpoint(t *testing.T) {
+	s := testServer(t)
+	var calls int
+	s.aircraft.transport = feedTransport(func(r *http.Request) (int, string) {
+		calls++
+		return http.StatusOK, `{"ac":[{"hex":"A12345","lat":56,"lon":11,"seen_pos":1,"alt_baro":25000}]}`
+	})
+	const path = "/screen/aircraft.json"
+	request(s, http.MethodGet, "/screen2")
+	request(s, http.MethodHead, path)
+	if calls != 0 {
+		t.Fatal("page version checks and HEAD must not trigger aircraft lookups")
+	}
+	w := request(s, http.MethodGet, path)
+	if w.Code != http.StatusOK || w.Header().Get("Cache-Control") != "no-store" ||
+		w.Header().Get("Content-Type") != "application/json" || strings.TrimSpace(w.Body.String()) != `["a12345"]` || calls != 1 {
+		t.Fatalf("unexpected aircraft response: %d %v %q, lookups %d", w.Code, w.Header(), w.Body, calls)
+	}
+}

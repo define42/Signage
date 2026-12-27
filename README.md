@@ -29,11 +29,13 @@ Turn the first monitor **90° clockwise**, with its original top edge on the rig
 
 The Go server fetches CVEs from `cvefeed.io` over HTTPS every 10 minutes while Screen 1 is open. Kiosks share the last successful results in memory. **Cached** means the latest fetch failed and those results are still on screen.
 
-**Screen 2** shows the [ADSB.lol](https://adsb.lol/) live flight map full-screen in landscape. The view fits Denmark from Skagen to Gedser, including Bornholm and some surrounding airspace. Yellow aircraft show the direction of travel. Callsigns and routes appear when available. The clock shows UTC.
+**Screen 2** shows the [ADSB.lol](https://adsb.lol/) live flight map full-screen in landscape. The view fits Denmark from Skagen to Gedser, including Bornholm and some surrounding airspace. Yellow aircraft show the direction of travel. Each trail segment is colored by altitude, with a scale in feet along the bottom. The clock shows UTC.
 
-Each aircraft leaves a trail showing up to **60 minutes** of recent positions. Each segment is colored by the aircraft’s altitude at that point. The scale at the bottom of the map shows altitude in feet. Trails start building when the map loads and reset on reload. Allow a minute or two for them to extend beyond the aircraft icons.
+When the map opens, it preloads available flight paths from the **previous 60 minutes**. To limit startup work on the Pi, the Go server selects up to 48 airborne aircraft nearest the center of the Denmark view. Other aircraft and new arrivals remain visible and build trails from live positions. Coverage depends on local receivers.
 
-No login, subscription or API key is needed. The Pi's browser connects directly to the map provider. Allow outbound HTTPS from the Pi to `adsb.lol`, `api.adsb.lol` and `tile.openstreetmap.org`. Flight coverage depends on local receivers. If the browser goes offline, the page reloads the map when it comes back online.
+ADSB.lol can hide callsigns and routes when several aircraft are selected. For a labeled view without preloading, open [`/screen2?history=0`](http://localhost:8080/screen2?history=0).
+
+No login, subscription or API key is needed. Allow outbound HTTPS from the server to `api.adsb.lol` and from the Pi to `adsb.lol`, `api.adsb.lol` and `tile.openstreetmap.org`. Kiosks share a cached aircraft list for four minutes. If the lookup fails or times out, the map opens with live trails. If the browser goes offline, the page reloads the map when it comes back online.
 
 Flight data and map display by [ADSB.lol](https://www.adsb.lol/docs/open-data/free-adsb-api). Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright). Both data sources use the [Open Database License](https://opendatacommons.org/licenses/odbl/1-0/).
 

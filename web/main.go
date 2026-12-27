@@ -55,6 +55,7 @@ type server struct {
 	bootSignatures map[string][]byte
 	relay          *pi4Relay
 	feeds          *feedCache
+	aircraft       aircraftCache
 	mount          string
 }
 
@@ -184,6 +185,12 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.renderScreen(w, r, 1)
 	case "/screen/2/":
 		s.renderScreen(w, r, 2)
+	case "/screen/aircraft.json":
+		if r.Method == http.MethodHead {
+			w.Header().Set("Content-Type", "application/json")
+			return
+		}
+		s.aircraft.serve(w)
 	case "/screen/briefing.css", "/screen/briefing.js":
 		http.ServeFileFS(w, r, briefAssets, path.Base(p))
 	case "/screen/screen.css", "/screen/screen.js":
