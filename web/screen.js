@@ -328,6 +328,7 @@ const radarStatus = document.querySelector("#radar-status");
 const radarOpacity = document.querySelector("#radar-opacity");
 const radarMaxAge = 30 * 60000;
 let radarTime = 0;
+let radarTag;
 let radarRequest;
 
 function setRadarOpacity() {
@@ -372,8 +373,9 @@ async function updateRadar() {
   let url;
   try {
     const response = await fetch("/screen/radar.png", {
-      headers: radarTime ? {"If-Modified-Since": new Date(radarTime).toUTCString()} : {},
-      signal: AbortSignal.any([request.signal, AbortSignal.timeout(10000)]),
+      // Station files can arrive separately for the same scan time.
+      headers: radarTime && radarTag ? {"If-None-Match": radarTag} : {},
+      signal: AbortSignal.any([request.signal, AbortSignal.timeout(20000)]),
       redirect: "error", cache: "no-store"
     });
     if (response.status !== 304) {
@@ -387,10 +389,12 @@ async function updateRadar() {
       if (request.signal.aborted) return;
       radar.replaceChildren(image);
       radarTime = observed;
+      radarTag = response.headers.get("ETag");
     }
     if (request.signal.aborted) return;
     if (response.headers.get("X-Radar-Cached") || Date.now() - radarTime > radarMaxAge) throw new Error();
-    radarStatus.textContent = new Date(radarTime).toISOString().slice(11, 16) + " UTC";
+    const time = new Date(radarTime).toISOString().slice(11, 16);
+    radarStatus.textContent = response.headers.get("X-Radar-Partial") ? "Partial " + time : time + " UTC";
   } catch {
     if (request.signal.aborted) return;
     if (Date.now() - radarTime > radarMaxAge) {

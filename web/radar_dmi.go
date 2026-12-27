@@ -1,26 +1,23 @@
 package main
 
 import (
-	"bytes"
-	"image"
-	"image/color"
-	"image/png"
 	"math"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/scigolib/hdf5"
 )
 
-// DMI's ODIM composite is a 500 m grid in oblique stereographic coordinates.
-// The upper-left metadata identifies the centre of the first sample.
-const (
-	dmiWidth      = 1984
-	dmiHeight     = 1728
-	dmiProjection = "+proj=stere +ellps=WGS84 +lat_0=56 +lon_0=10.5666 +lat_ts=56"
-)
+// A full-range sweep has 360 clockwise rays starting at true north.
+// Keep only the calibrated color indices, with 255 reserved for no data.
+type radarSweep struct {
+	lat, lon, elevation float64
+	bins                int
+	levels              []byte
+}
 
-func radarPicture(data []byte, observed time.Time) []byte {
+func readRadarSweep(data []byte, node string, observed time.Time) *radarSweep {
 	if len(data) == 0 {
 		return nil
 	}
@@ -40,80 +37,95 @@ func radarPicture(data []byte, observed time.Time) []byte {
 		return nil
 	}
 	defer file.Close()
-	// Dataset.Read expands each uint8 sample to a float64.
-	file.SetReadLimit(32 << 20)
-	var grid *hdf5.Dataset
-	attrs := make(map[string]any)
+	file.SetReadLimit(4 << 20)
+	// ODIM stores one dataset group per elevation. Select by angle and
+	// reject high sweeps even when the normal half-degree sweep is absent.
+	var scan string
+	angle := 0.6
+	groups := make(map[string]*hdf5.Group)
+	grids := make(map[string]*hdf5.Dataset)
 	file.Walk(func(path string, obj hdf5.Object) {
-		switch path {
-		case "/dataset1/data1/data":
-			grid, _ = obj.(*hdf5.Dataset)
-		case "/what/", "/how/", "/where/", "/dataset1/data1/":
-			group, ok := obj.(*hdf5.Group)
-			if !ok {
-				return
+		switch v := obj.(type) {
+		case *hdf5.Group:
+			groups[path] = v
+			if strings.HasPrefix(path, "/dataset") && strings.HasSuffix(path, "/where/") {
+				el, ok := radarAttrs(v)["elangle"].(float64)
+				if ok && el >= 0 && el < angle {
+					angle, scan = el, strings.TrimSuffix(path, "where/")
+				}
 			}
-			fields, err := group.Attributes()
-			if err != nil {
-				return
-			}
-			for _, a := range fields {
-				attrs[path+a.Name], _ = a.ReadValue()
-			}
+		case *hdf5.Dataset:
+			grids[path] = v
 		}
 	})
-	if grid == nil || attrs["/what/object"] != "COMP" || attrs["/dataset1/data1/quantity"] != "DBZH" ||
-		attrs["/where/projdef"] != dmiProjection || attrs["/where/UL_lat"] != 60.0 || attrs["/where/UL_lon"] != 3.0 ||
-		attrs["/where/xscale"] != int64(500) || attrs["/where/yscale"] != int64(500) ||
-		attrs["/what/nodata"] != int64(255) || attrs["/what/undetect"] != 0.0 {
+	what := radarAttrs(groups["/what/"])
+	source, _ := what["source"].(string)
+	if scan == "" || what["object"] != "PVOL" || !strings.Contains(","+source+",", ",NOD:"+node+",") ||
+		what["date"] != observed.Format("20060102") || what["time"] != observed.Format("150405") {
 		return nil
 	}
-	// The file records seconds; the index labels the nominal scan minute.
-	date, _ := attrs["/what/date"].(string)
-	clock, _ := attrs["/what/time"].(string)
-	stamp, err := time.Parse("20060102150405", date+clock)
-	if err != nil || !stamp.Truncate(time.Minute).Equal(observed.Truncate(time.Minute)) {
+	where := radarAttrs(groups["/where/"])
+	lat, _ := where["lat"].(float64)
+	lon, _ := where["lon"].(float64)
+	geometry := radarAttrs(groups[scan+"where/"])
+	bins, _ := geometry["nbins"].(int64)
+	if !(lat >= 54 && lat <= 59 && lon >= 7 && lon <= 16) || bins < 470 || bins > 480 ||
+		geometry["nrays"] != int64(360) || geometry["a1gate"] != int64(0) ||
+		geometry["rstart"] != 0.5 || geometry["rscale"] != 500.0 {
+		return nil
+	}
+	// DMI data1 is clutter-filtered horizontal reflectivity, unlike TH.
+	grid := grids[scan+"data1/data"]
+	meta := radarAttrs(groups[scan+"data1/what/"])
+	gain, _ := meta["gain"].(float64)
+	offset, ok := meta["offset"].(float64)
+	if grid == nil || meta["quantity"] != "DBZH" || meta["nodata"] != 255.0 || meta["undetect"] != 0.0 ||
+		!ok || !(gain > 0) || math.IsInf(gain, 0) || math.IsNaN(offset) || math.IsInf(offset, 0) {
 		return nil
 	}
 	shape, err := grid.Shape()
-	if err != nil || len(shape) != 2 || shape[0] != dmiHeight || shape[1] != dmiWidth {
+	if err != nil || len(shape) != 2 || shape[0] != 360 || shape[1] != uint64(bins) {
 		return nil
 	}
 	typ, err := grid.Datatype()
 	if err != nil || typ.Class != hdf5.ClassInteger || typ.Signed || typ.Size != 1 {
 		return nil
 	}
-	gain, _ := attrs["/what/gain"].(float64)
-	offset, ok := attrs["/what/offset"].(float64)
-	a, _ := attrs["/how/zr-a"].(float64)
-	b, _ := attrs["/how/zr-b"].(float64)
-	if !ok || !(gain > 0 && a > 0 && b > 0) {
-		return nil
-	}
 	values, err := grid.Read()
-	if err != nil || len(values) != dmiWidth*dmiHeight {
+	if err != nil || len(values) != 360*int(bins) {
 		return nil
 	}
-	return projectRadar(values, radarLevels(gain, offset, a, b))
+	levels := make([]byte, len(values))
+	colors := radarLevels(gain, offset)
+	for i, value := range values {
+		levels[i] = colors[byte(value)]
+	}
+	return &radarSweep{lat: lat, lon: lon, elevation: angle, bins: int(bins), levels: levels}
 }
 
-// Palette index 0 is dry, 1–6 are increasing rain rates and 7 is the
-// translucent line used to distinguish missing coverage from dry weather.
-var radarColors = color.Palette{
-	color.Transparent,
-	color.RGBA{145, 228, 255, 255}, color.RGBA{94, 215, 255, 255},
-	color.RGBA{0, 170, 255, 255}, color.RGBA{0, 128, 255, 255},
-	color.RGBA{0, 85, 255, 255}, color.RGBA{122, 0, 135, 255},
-	color.NRGBA{18, 30, 45, 80},
+func radarAttrs(group *hdf5.Group) map[string]any {
+	if group == nil {
+		return nil
+	}
+	fields, err := group.Attributes()
+	if err != nil {
+		return nil
+	}
+	values := make(map[string]any, len(fields))
+	for _, f := range fields {
+		values[f.Name], _ = f.ReadValue()
+	}
+	return values
 }
 
-func radarLevels(gain, offset, a, b float64) [256]byte {
-	// Convert the file's dBZ calibration and Z = a * R^b relation to
-	// estimated mm/h once for each possible reflectivity code.
+func radarLevels(gain, offset float64) [256]byte {
+	// Volume scans supply the dBZ calibration. Use the same Marshall-Palmer
+	// relation as DMI's composite (Z = 200 R^1.6) to estimate mm/h.
 	var levels [256]byte
+	levels[255] = 255
 	for code := 1; code < 255; code++ {
 		dbz := float64(code)*gain + offset
-		rate := math.Pow(math.Pow(10, dbz/10)/a, 1/b)
+		rate := math.Pow(math.Pow(10, dbz/10)/200, 1/1.6)
 		for _, minimum := range [...]float64{0.03, 0.05, 0.2, 1, 5, 15} {
 			if rate >= minimum {
 				levels[code]++
@@ -121,73 +133,4 @@ func radarLevels(gain, offset, a, b float64) [256]byte {
 		}
 	}
 	return levels
-}
-
-// WGS84 oblique stereographic projection (+proj=stere). Factor the angular
-// terms by row and column so the pixel loop needs no trigonometric calls.
-type radarAngle struct{ sin, cos float64 }
-
-const (
-	dmiEccentricity = 0.08181919084262149
-	radians         = math.Pi / 180
-)
-
-func radarLongitude(lon float64) radarAngle {
-	s, c := math.Sincos((lon - 10.5666) * radians)
-	return radarAngle{s, c}
-}
-
-func radarLatitude(lat float64) radarAngle {
-	// Convert geodetic to conformal latitude.
-	s := math.Sin(lat * radians)
-	psi := math.Atanh(s) - dmiEccentricity*math.Atanh(dmiEccentricity*s)
-	return radarAngle{math.Tanh(psi), 1 / math.Cosh(psi)}
-}
-
-var (
-	dmiCenter = radarLatitude(56)
-	dmiScale  = 2 * 6378137 * math.Cos(56*radians) /
-		(dmiCenter.cos * math.Sqrt(1-math.Pow(dmiEccentricity*math.Sin(56*radians), 2)))
-	dmiWest, dmiNorth = radarMeters(radarLatitude(60), radarLongitude(3))
-)
-
-func radarMeters(lat, lon radarAngle) (float64, float64) {
-	k := dmiScale / (1 + dmiCenter.sin*lat.sin + dmiCenter.cos*lat.cos*lon.cos)
-	return k * lat.cos * lon.sin, k * (dmiCenter.cos*lat.sin - dmiCenter.sin*lat.cos*lon.cos)
-}
-
-func projectRadar(values []float64, levels [256]byte) []byte {
-	// Inverse-map each Web Mercator pixel to the nearest DMI sample.
-	// Keep the same zoom-6 extent as drawMap, at 3x resolution (~450 m).
-	const tile = 3 * 256
-	const world = 64 * tile
-	img := image.NewPaletted(image.Rect(0, 0, 4*tile, 2*tile), radarColors)
-	var columns [4 * tile]radarAngle
-	for x := range columns {
-		columns[x] = radarLongitude((32*tile+float64(x)+0.5)*360/world - 180)
-	}
-	for y := range img.Rect.Dy() {
-		mercatorY := math.Pi * (1 - 2*(19*tile+float64(y)+0.5)/world)
-		lat := radarLatitude(math.Atan(math.Sinh(mercatorY)) / radians)
-		row := img.Pix[y*img.Stride:]
-		for x, lon := range columns {
-			east, north := radarMeters(lat, lon)
-			col := int(math.Round((east - dmiWest) / 500))
-			line := int(math.Round((dmiNorth - north) / 500))
-			code := byte(255)
-			if col >= 0 && col < dmiWidth && line >= 0 && line < dmiHeight {
-				code = byte(values[line*dmiWidth+col])
-			}
-			if code == 255 && (x+y)%24 < 3 {
-				row[x] = 7
-			} else {
-				row[x] = levels[code]
-			}
-		}
-	}
-	var buf bytes.Buffer
-	if png.Encode(&buf, img) != nil {
-		return nil
-	}
-	return buf.Bytes()
 }
