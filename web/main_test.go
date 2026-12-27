@@ -39,7 +39,6 @@ func TestRenderedScreens(t *testing.T) {
 		},
 		2: {
 			`aria-label="Flights over Denmark"`, `id="map"`, `id="aircraft"`,
-			`<span class="route"></span>`, `<small></small>`,
 			`href="/screen/screen.css"`, `src="/screen/briefing.js"`, `src="/screen/screen.js"`,
 		},
 	}
@@ -57,8 +56,14 @@ func TestRenderedScreens(t *testing.T) {
 			if number == 2 && (strings.Contains(body, "<iframe") || !strings.Contains(w.Header().Get("Content-Security-Policy"), "frame-src 'none'")) {
 				t.Errorf("GET %s must render aircraft without the external map frame", path)
 			}
-			if number == 2 && strings.Index(body, "<small>") > strings.Index(body, `<div class="label">`) {
-				t.Errorf("GET %s must keep measurements with the plane, outside the route label", path)
+			if number == 2 {
+				_, after, _ := strings.Cut(body, `<div class="label">`)
+				label, _, _ := strings.Cut(after, "</div>")
+				for _, field := range []string{"<strong>", `class="route"`, "<small>"} {
+					if !strings.Contains(label, field) {
+						t.Errorf("GET %s missing %s inside the aircraft label", path, field)
+					}
+				}
 			}
 			if number == 2 && strings.Contains(body, "data-mount") {
 				t.Errorf("GET %s rotated screen 2", path)

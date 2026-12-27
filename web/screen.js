@@ -14,9 +14,9 @@ function project(lat, lon, size) {
 function view() {
   // Fit Denmark including Bornholm and leave room beneath southern aircraft.
   const scale = Math.min(innerWidth / 960, innerHeight / 768);
-  const size = 256 * 2 ** 7.1 * scale;
+  const size = 256 * 2 ** 7 * scale;
   const [x, y] = project(56.15, 11.4, size);
-  return {size, left: x - innerWidth / 2, top: y - innerHeight / 2};
+  return {size, left: x - innerWidth / 2, top: y - innerHeight / 2 + 20 * scale};
 }
 
 function drawMap() {
@@ -56,16 +56,15 @@ function drawAircraft() {
     const route = node.querySelector(".route");
     route.textContent = routes.get(plane.flight) || "";
     const speed = plane.speed ?? "—";
-    const metrics = node.querySelector("small");
-    metrics.textContent = `${plane.altitude} m · ${speed} km/t`;
+    node.querySelector("small").textContent = `${plane.altitude} m · ${speed} km/t`;
     aircraft.append(node);
-    markers.push({x, y, metrics, label: node.querySelector(".label"), route, flight: plane.flight});
+    markers.push({x, y, label: node.querySelector(".label"), route, flight: plane.flight});
   }
   placeLabels();
   loadRoutes();
 }
 
-// Reserve space below the aircraft for measurements before placing routes.
+// Keep all the details together below the aircraft, clear of other markers.
 function placeLabels() {
   if (!markers.length) return;
   const occupied = ["header", "footer"].map(s => document.querySelector(s).getBoundingClientRect());
@@ -74,44 +73,24 @@ function placeLabels() {
     occupied.push({left: x - gap, right: x + gap, top: y - gap, bottom: y + gap});
   }
 
-  function place({x, y}, element, {width, height}, positions) {
-    for (const [dx, dy] of positions) {
-      const left = x + dx, top = y + dy, right = left + width, bottom = top + height;
-      if (left < 0 || top < 0 || right > innerWidth || bottom > innerHeight) continue;
+  // Measure before moving any labels to avoid repeated layout on the Pi.
+  const sizes = markers.map(m => m.label.getBoundingClientRect());
+  markers.forEach(({x, y, label}, i) => {
+    const {width, height} = sizes[i];
+    const top = y + gap, bottom = top + height;
+    // Prefer a centred box. Slide it sideways if a neighbour blocks the centre.
+    for (const fraction of [.5, .25, .75, .1, .9]) {
+      const left = Math.max(0, Math.min(x - width * fraction, innerWidth - width));
+      const right = left + width;
+      if (right > innerWidth || bottom > innerHeight) continue;
       if (occupied.some(b => left < b.right && right > b.left &&
           top < b.bottom && bottom > b.top)) continue;
-      element.style.left = dx + "px";
-      element.style.top = dy + "px";
+      label.style.left = (left - x) + "px";
+      label.style.top = gap + "px";
       occupied.push({left, top, right, bottom});
       return;
     }
-    element.hidden = true;
-  }
-
-  // Measure before moving any labels to avoid repeated layout on the Pi.
-  const sizes = markers.map(m => ({
-    metrics: m.metrics.getBoundingClientRect(),
-    label: m.label.getBoundingClientRect()
-  }));
-  markers.forEach((m, i) => {
-    const rect = sizes[i].metrics;
-    // Keep the plane above its measurements even if a neighbour blocks the centre.
-    const positions = [];
-    for (const dy of [gap, gap + rect.height + 2]) {
-      for (const fraction of [.5, .25, .75, .1, .9]) {
-        const left = Math.max(0, Math.min(m.x - rect.width * fraction, innerWidth - rect.width));
-        positions.push([left - m.x, dy]);
-      }
-    }
-    place(m, m.metrics, rect, positions);
-  });
-  markers.forEach((m, i) => {
-    const rect = sizes[i].label;
-    const {width, height} = rect;
-    place(m, m.label, rect, [
-      [gap, gap - height - 2], [-gap - width, gap - height - 2],
-      [gap, -height], [-gap - width, -height]
-    ]);
+    label.hidden = true;
   });
 }
 
@@ -170,11 +149,9 @@ async function updateAircraft() {
       drawAircraft();
     } else {
       // Give aircraft competing for the same space a turn on the next check.
-      if (markers.some(m => m.metrics.hidden)) {
-        markers.sort((a, b) => Number(b.metrics.hidden) - Number(a.metrics.hidden));
-        for (const {metrics, label} of markers) {
-          metrics.hidden = label.hidden = false;
-        }
+      if (markers.some(m => m.label.hidden)) {
+        markers.sort((a, b) => Number(b.label.hidden) - Number(a.label.hidden));
+        for (const {label} of markers) label.hidden = false;
         placeLabels();
       }
       loadRoutes();
