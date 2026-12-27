@@ -18,6 +18,7 @@ import (
 
 type briefItem struct {
 	ID, Title, URL, Severity, Score string
+	Description                     string
 	Publisher                       string
 	summary                         string
 	Published                       time.Time
@@ -37,13 +38,34 @@ var sources = [...]feedSource{
 const maxHeadlines = 24
 
 var (
-	markup          = regexp.MustCompile(`<[^>]+>`)
-	bulletinID      = regexp.MustCompile(`^CVE-[0-9]{4}-[0-9]{4,}\b`)
-	severityPattern = regexp.MustCompile(`(?i)Severity\s*:\s*(10(?:\.0)?|[0-9](?:\.[0-9])?)\s*\|\s*(LOW|MEDIUM|HIGH|CRITICAL)\b`)
+	markup           = regexp.MustCompile(`<[^>]+>`)
+	bulletinID       = regexp.MustCompile(`^CVE-[0-9]{4}-[0-9]{4,}\b`)
+	descriptionLabel = regexp.MustCompile(`(?i)\bDescription\s*:`)
+	descriptionEnd   = regexp.MustCompile(`(?i)\b(?:Severity\s*:|Visit the link for more details\b)`)
+	severityPattern  = regexp.MustCompile(`(?i)Severity\s*:\s*(10(?:\.0)?|[0-9](?:\.[0-9])?)\s*\|\s*(LOW|MEDIUM|HIGH|CRITICAL)\b`)
 )
 
 func plainText(s string) string {
 	return strings.Join(strings.Fields(html.UnescapeString(markup.ReplaceAllString(s, " "))), " ")
+}
+
+// CVE Feed wraps the description in a block of labelled metadata. Other RSS
+// entries can contain just the description, with no labels.
+func cveDescription(text, title string) string {
+	if label := descriptionLabel.FindStringIndex(text); label != nil {
+		text = text[label[1]:]
+	} else if strings.HasPrefix(text, "CVE ID") || strings.HasPrefix(text, "Published :") {
+		return ""
+	}
+	if end := descriptionEnd.FindStringIndex(text); end != nil {
+		text = text[:end[0]]
+	}
+	text = strings.TrimSpace(text)
+	if text == title {
+		return ""
+	}
+	// Some publishers repeat the entire headline before the details.
+	return strings.TrimPrefix(text, title+" - ")
 }
 
 func publication(s string) time.Time {
@@ -99,9 +121,10 @@ func parseRSS(r io.Reader, source feedSource) ([]briefItem, error) {
 			if match := severityPattern.FindStringSubmatch(desc); match != nil {
 				item.Score, item.Severity = match[1], strings.ToUpper(match[2])
 			}
-		}
-		if item.Title == "" {
-			item.Title = desc
+			item.Description = cveDescription(desc, item.Title)
+			if item.Title == "" {
+				item.Title, item.Description = item.Description, ""
+			}
 		}
 		if item.Title == "" {
 			continue

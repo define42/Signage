@@ -14,7 +14,13 @@ import (
 const testRSS = `<rss><channel><item>
 <title>CVE-2025-1234 - Product security update</title>
 <link>https://cvefeed.io/example</link>
-<description>&lt;strong&gt;Severity :&lt;/strong&gt; 9.1 | CRITICAL&lt;br /&gt;</description>
+<description>
+  &lt;strong&gt;CVE ID :&lt;/strong&gt;CVE-2025-1234&lt;br /&gt;
+  &lt;strong&gt;Published :&lt;/strong&gt; March 8, 2025&lt;br /&gt;
+  &lt;strong&gt;Description :&lt;/strong&gt;Versions &amp;lt; 2.0 may lose data.&lt;br /&gt;
+  &lt;strong&gt;Severity:&lt;/strong&gt; 9.1 | CRITICAL&lt;br /&gt;
+  Visit the link for more details.
+</description>
 <pubDate>Sat, 08 Mar 2025 13:15:00 +0100</pubDate>
 </item><item><title><![CDATA[Second &amp; final]]></title><link>javascript:void(0)</link></item></channel></rss>`
 
@@ -24,7 +30,8 @@ func TestParseRSS(t *testing.T) {
 		t.Fatalf("got %v, %v", items, err)
 	}
 	if items[0] != (briefItem{ID: "CVE-2025-1234", Title: "Product security update", Score: "9.1", Severity: "CRITICAL",
-		URL: "https://cvefeed.io/example", Published: time.Date(2025, 3, 8, 12, 15, 0, 0, time.UTC)}) {
+		Description: "Versions < 2.0 may lose data.", URL: "https://cvefeed.io/example",
+		Published: time.Date(2025, 3, 8, 12, 15, 0, 0, time.UTC)}) {
 		t.Errorf("unexpected CVE: %+v", items[0])
 	}
 	if items[1].Title != "Second & final" || items[1].URL != "" || items[1].Score != "" {
@@ -33,12 +40,27 @@ func TestParseRSS(t *testing.T) {
 	rdf := `<rdf:RDF xmlns:rdf="urn:rdf" xmlns:dc="urn:dc"><item><title>CVE-2025-4567</title>
 		<description>Example bulletin</description><dc:date>2025-01-02T03:04:05Z</dc:date></item></rdf:RDF>`
 	items, err = parseRSS(strings.NewReader(rdf), sources[0])
-	if err != nil || len(items) != 1 || items[0].Title != "Example bulletin" || items[0].Published.Hour() != 3 {
+	if err != nil || len(items) != 1 || items[0].Title != "Example bulletin" || items[0].Description != "" || items[0].Published.Hour() != 3 {
 		t.Fatalf("RDF: %+v, %v", items, err)
 	}
 	for _, bad := range []string{"<html>Unavailable</html>", "<rss><channel/></rss>", "<rss><item>"} {
 		if _, err := parseRSS(strings.NewReader(bad), sources[0]); err == nil {
 			t.Errorf("accepted %q", bad)
+		}
+	}
+}
+
+func TestCVEDescription(t *testing.T) {
+	const title = "Product security update"
+	for _, tt := range []struct{ text, want string }{
+		{"Affects versions before 2.0.", "Affects versions before 2.0."},
+		{"Description: " + title + " - Fixed in 2.0. Visit the link for more details.", "Fixed in 2.0."},
+		{"Description : " + title + " Severity : 8.0 | HIGH", ""},
+		{"CVE ID : CVE-2025-1234 Published : March 8 Severity: 8.0 | HIGH", ""},
+		{"Severity: 8.0 | HIGH", ""},
+	} {
+		if got := cveDescription(tt.text, title); got != tt.want {
+			t.Errorf("cveDescription(%q) = %q, want %q", tt.text, got, tt.want)
 		}
 	}
 }
@@ -185,8 +207,14 @@ func TestBriefingColumns(t *testing.T) {
 	if !ok || !strings.Contains(high, `<section class="high"`) || !strings.Contains(high, "Product security update") {
 		t.Fatal("expected High & critical followed by Security incidents")
 	}
-	if !strings.Contains(high, `<ol data-size="8"`) || !strings.Contains(news, `<ol data-size="8"`) {
-		t.Error("both columns should show up to eight items per page")
+	if !strings.Contains(high, `<ol data-size="4"`) || !strings.Contains(news, `<ol data-size="8"`) {
+		t.Error("expected four CVEs and eight incidents per page")
+	}
+	_, afterTitle, _ := strings.Cut(high, "Product security update")
+	row, _, _ := strings.Cut(afterTitle, "</li>")
+	if !strings.Contains(row, `<p class="description">Versions &lt; 2.0 may lose data.</p>`) ||
+		strings.Count(page, `class="description"`) != 1 {
+		t.Error("expected a single escaped description below the first CVE title")
 	}
 	for _, text := range []string{"The Hacker News", "Bank reports data breach", "10 Sep · 12:15",
 		"BleepingComputer", "Hospital confirms ransomware attack", "10 Sep · 10:30"} {

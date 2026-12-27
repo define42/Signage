@@ -22,7 +22,9 @@ Each browser has its own profile. The supervisor hides the cursor, disables scre
 
 ## Screen 1 security briefing
 
-Screen 1 shows high and critical CVEs on the left and security incidents on the right. Each column shows up to eight items per page, newest first. Both columns advance every 20 seconds. They stack on narrow or portrait displays. Use the arrows or pause button when viewing from a computer. Publication times are in UTC. Select a linked headline to open the source.
+Screen 1 shows up to four high and critical CVEs on the left and eight security incidents on the right, newest first. Each CVE has a bold title with a description below it when available. The kiosk shows up to four lines of the description, ending on a complete sentence when possible. Select a linked title to read the full report.
+
+Both columns advance every 30 seconds. They stack on narrow or portrait displays. Use the arrows or pause button when viewing from a computer. Publication times are in UTC.
 
 | Section | Source |
 | --- | --- |

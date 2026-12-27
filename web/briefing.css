@@ -96,7 +96,7 @@ ol {
 }
 li { min-height: 0; min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: .58rem }
 li:not([hidden]) ~ li:not([hidden]) { border-top: 1px solid var(--rule) }
-[hidden], ol:not(.ready) li:nth-child(n+9) { display: none }
+[hidden] { display: none }
 .meta { gap: 1.15rem; min-height: 2.22rem }
 b { font: bold 1.86rem/1.1 var(--mono) }
 .level {
@@ -117,7 +117,7 @@ b { font: bold 1.86rem/1.1 var(--mono) }
 .LOW { color: #00291d; background: #80e7bc }
 time { font-size: 1.6rem; font-variant-numeric: tabular-nums; white-space: nowrap }
 .meta time { margin-left: auto }
-.title {
+.title, .description {
   font-size: 2.03rem;
   line-height: 1.19;
   overflow-wrap: anywhere;
@@ -126,6 +126,8 @@ time { font-size: 1.6rem; font-variant-numeric: tabular-nums; white-space: nowra
   -webkit-line-clamp: 2;
   overflow: hidden;
 }
+.high .title { font-weight: bold; text-wrap: balance }
+.description { -webkit-line-clamp: 4 }
 .empty { flex: 1; align-self: center; display: grid; place-content: center }
 footer { justify-content: space-between; font-size: 1.6rem; font-variant-numeric: tabular-nums }
 .sync { gap: .8rem }
@@ -147,6 +149,9 @@ button {
 button:hover, button:focus-visible { outline: 2px solid currentColor }
 #pause { border-left: 1px solid var(--rule); padding-left: 1.7rem }
 #pause svg { stroke-width: 2.8 }
+@media (7/5 < aspect-ratio <= 5/3) {
+  .high .title, .description { -webkit-line-clamp: 3 }
+}
 @media (6/5 < aspect-ratio <= 7/5) {
   .title { -webkit-line-clamp: 3 }
 }
@@ -156,7 +161,8 @@ button:hover, button:focus-visible { outline: 2px solid currentColor }
   main { grid-template-columns: minmax(0, 1fr); grid-template-rows: repeat(2, minmax(0, 1fr)); gap: 1rem }
   .heading { min-height: 4.75rem }
   li { gap: .3rem }
-  .title { font-size: 1.9rem }
+  .title, .description { font-size: 1.9rem }
+  .description { -webkit-line-clamp: 3 }
   .meta { min-height: 1.9rem }
   .level { padding: .17rem .55rem }
   #date { display: none }
@@ -177,6 +183,6 @@ button:hover, button:focus-visible { outline: 2px solid currentColor }
   #date, #steps, #status { display: none }
   ol { padding: 0 1.5rem; grid-auto-rows: auto }
   li { padding: 1.35rem 0; gap: .6rem }
-  .title { display: block }
+  .title, .description { display: block }
   .empty { min-height: 10rem }
 }

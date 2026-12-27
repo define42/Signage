@@ -15,6 +15,27 @@ let current = 0;
 let paused = false;
 let timer;
 
+// Prefer complete sentences. CSS still limits an unusually long first sentence.
+const sentences = Intl.Segmenter && new Intl.Segmenter("en", {granularity: "sentence"});
+function fitDescriptions() {
+  if (!sentences) return;
+  for (const p of document.querySelectorAll(".high li:not([hidden]) .description")) {
+    if (p.title) p.textContent = p.title;
+    if (p.scrollHeight <= p.clientHeight + 1) continue;
+    p.title = p.textContent;
+    let excerpt = "";
+    for (const {segment} of sentences.segment(p.title)) {
+      p.textContent = excerpt + segment;
+      if (p.scrollHeight > p.clientHeight + 1) {
+        if (excerpt) p.textContent = excerpt.trimEnd();
+        break;
+      }
+      excerpt += segment;
+    }
+  }
+}
+window.addEventListener("resize", fitDescriptions);
+
 function showPage(step = 0) {
   const lists = [...document.querySelectorAll("ol")];
   const pages = list => Math.ceil(list.children.length / Number(list.dataset.size));
@@ -24,8 +45,8 @@ function showPage(step = 0) {
     const size = Number(list.dataset.size);
     const start = (current % pages(list)) * size;
     [...list.children].forEach((row, i) => { row.hidden = i < start || i >= start + size; });
-    list.classList.add("ready");
   }
+  fitDescriptions();
   select(".pager").hidden = count === 1;
   select("#page").textContent = "Page " + (current + 1) + " / " + count;
   const steps = select("#steps");
@@ -40,7 +61,7 @@ function showPage(step = 0) {
 function rotate(step) {
   showPage(step);
   clearInterval(timer);
-  if (!paused) timer = setInterval(() => showPage(1), 20000);
+  if (!paused) timer = setInterval(() => showPage(1), 30000);
 }
 select("#next").onclick = () => rotate(1);
 select("#back").onclick = () => rotate(-1);
