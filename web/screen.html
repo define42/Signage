@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-version="{{.Version}}">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Display 0{{.Number}} · Signage</title>
@@ -17,6 +17,22 @@
     }
     addEventListener('resize', measure);
     measure();
+
+    setInterval(async () => {
+      try {
+        const response = await fetch(location.href, {
+          cache: 'no-cache', redirect: 'error', signal: AbortSignal.timeout(10000)
+        });
+        if (!response.ok) return;
+        const next = new DOMParser().parseFromString(await response.text(), 'text/html');
+        const version = next.documentElement.dataset.version;
+        if (/^[a-f0-9]{64}$/.test(version) && version !== document.documentElement.dataset.version) {
+          location.reload();
+        }
+      } catch {
+        // Keep the current display during a deployment or network outage.
+      }
+    }, 60000);
   </script>
 </body>
 </html>

@@ -53,31 +53,41 @@ select("#pause").onclick = () => {
 
 function feedStatus(offline = false) {
   const panels = [...document.querySelectorAll("section")];
-  const active = panels.filter(panel => panel.dataset.updated && !panel.hasAttribute("data-stale"));
+  const active = panels.reduce((sum, panel) => sum + Number(panel.dataset.online), 0);
+  const total = panels.reduce((sum, panel) => sum + Number(panel.dataset.total), 0);
   const label = select("#status");
-  label.classList.toggle("warn", offline || active.length < panels.length);
-  label.textContent = offline ? "Reconnecting" : select(".loading") ? "Connecting" :
-    active.length === panels.length ? active.length + " feeds online" : active.length + " of " + panels.length + " online";
+  label.classList.toggle("warn", offline || active < total);
+  label.textContent = offline ? "Reconnecting" : select("[data-loading]") ? "Connecting" :
+    active === total ? active + " feeds online" : active + " of " + total + " online";
   const updated = Math.max(...panels.map(panel => Number(panel.dataset.updated)));
   if (updated) select("#updated").textContent = "Last updated " + new Date(updated * 1000).toISOString().slice(11, 16) + " UTC";
-  else select("#updated").textContent = select(".loading") ? "Checking sources" : "Waiting for updates";
+  else select("#updated").textContent = select("[data-loading]") ? "Checking sources" : "Waiting for updates";
 }
 
 // Keep the previous display if the Droplet is restarting or the network drops.
 async function refresh() {
   let retry = 60000;
   try {
-    const response = await fetch(location.href, {cache: "no-cache", signal: AbortSignal.timeout(10000)});
+    const response = await fetch(location.href, {cache: "no-cache", redirect: "error", signal: AbortSignal.timeout(10000)});
     if (!response.ok) throw new Error();
     const next = new DOMParser().parseFromString(await response.text(), "text/html");
+    // Only a new set of embedded assets requires a full page load.
+    const version = next.documentElement.dataset.version;
+    if (!/^[a-f0-9]{64}$/.test(version)) throw new Error();
+    if (version !== document.documentElement.dataset.version) {
+      location.reload();
+      return;
+    }
     const panels = next.querySelectorAll("main section");
     if (panels.length !== document.querySelectorAll("main section").length) throw new Error();
-    if (next.querySelector(".loading")) retry = 2500;
+    if (next.querySelector("[data-loading]")) retry = 2500;
     for (const panel of panels) {
       const previous = select("main ." + panel.className);
       if (!previous) continue;
       if (!panel.dataset.updated && previous.dataset.updated) {
         previous.setAttribute("data-stale", "");
+        previous.dataset.online = "0";
+        previous.toggleAttribute("data-loading", panel.hasAttribute("data-loading"));
       } else {
         previous.replaceWith(panel);
       }
@@ -92,4 +102,4 @@ async function refresh() {
 }
 rotate(0);
 feedStatus();
-setTimeout(refresh, select(".loading") ? 2000 : 60000);
+setTimeout(refresh, select("[data-loading]") ? 2000 : 60000);

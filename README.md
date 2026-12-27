@@ -9,7 +9,7 @@ Boot a Raspberry Pi 4 or 5 Model B over Ethernet and show a different full-scree
 | Raspberry Pi 4 Model B | Signed `/pi4/boot.img` and `/pi4/boot.sig` over HTTP on port 80 | HTTPS on port 443 |
 | Raspberry Pi 5 Model B | Signed `/pi5/boot.img` and `/pi5/boot.sig` over HTTPS on port 443 | HTTPS on port 443 |
 
-![Screen 1 security briefing with high and critical CVEs and NSA News](docs/security-briefing.png)
+![Screen 1 security briefing with high and critical CVEs and security incidents](docs/security-briefing.png)
 
 | Display | Pi connector | Default path | Short path |
 | --- | --- | --- | --- |
@@ -22,16 +22,22 @@ Each browser has its own profile. The supervisor hides the cursor, disables scre
 
 ## Screen 1 security briefing
 
-Screen 1 shows high and critical CVEs on the left and NSA News on the right. Each column shows up to eight items per page, newest first. Both columns advance every 20 seconds. They stack on narrow or portrait displays. Use the arrows or pause button when viewing from a computer. Publication times are in UTC. Select a linked headline to open the source.
+Screen 1 shows high and critical CVEs on the left and security incidents on the right. Each column shows up to eight items per page, newest first. Both columns advance every 20 seconds. They stack on narrow or portrait displays. Use the arrows or pause button when viewing from a computer. Publication times are in UTC. Select a linked headline to open the source.
 
 | Section | Source |
 | --- | --- |
 | High & critical | [CVE Feed high and critical](https://cvefeed.io/rssfeed/severity/high.xml) |
-| NSA News | [NSA News RSS](https://www.nsa.gov/DesktopModules/ArticleCS/RSS.ashx?ContentType=1&Site=1282&max=20), including general agency news and security statements |
+| Security incidents | [BleepingComputer](https://www.bleepingcomputer.com/feed/) and [The Hacker News](https://feeds.feedburner.com/TheHackersNews) |
 
-The server needs outbound HTTPS access to `cvefeed.io` and `www.nsa.gov`. All kiosks share one in-memory cache. While the page is open, Go checks both RSS feeds every 10 minutes. A failed refresh retains the last successful headlines with a **Cached** label. If no data is available yet, the panel retries automatically.
+The server needs outbound HTTPS access to `cvefeed.io`, `www.bleepingcomputer.com` and `feeds.feedburner.com`. It refreshes each source independently every 10 minutes while Screen 1 is open. All kiosks share one in-memory cache. If a publisher is unavailable, the server keeps its last successful results. **Partial** means only one of the two news sources is available. **Cached** means all sources for that column are unavailable and the last results are still visible.
 
-The browser checks for updates once a minute and keeps the current page visible if the server goes offline. After deploying a layout change, reload Screen 1 once or restart the kiosk to load the new styles and script. No EEPROM change is required.
+The news column shows the 24 newest matching reports with the publisher and UTC timestamp. It selects incident-related headlines and skips common promotional labels, links and sales language. Matching URLs and normalized titles are combined. For reports from different publishers within 48 hours, the server also compares headline and summary words. These filters can miss unmarked ads or retellings and can group similar reports.
+
+## Automatic display updates
+
+Both built-in pages check the server once a minute. Changes to a page's embedded HTML, CSS or JavaScript trigger a reload of that screen. Screen 1 refreshes headlines in place. If an update check fails during a deployment or network outage, the current page stays visible and the browser retries.
+
+After deploying this updater for the first time, restart the Pi once so both browsers load it. Later web changes only need a server rebuild and deployment. The updater does not deploy Git changes, install OS updates or modify the EEPROM. Pi OS changes take effect on the next boot. Custom pages mounted over the built-in pages must provide their own refresh logic.
 
 ## Deploy on a DigitalOcean Droplet
 

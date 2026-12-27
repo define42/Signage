@@ -91,7 +91,7 @@ def check_web(port, releases, public):
     assert get("/screen/test.css").strip()
     assert "Custom test page" in get("/custom/")
     screens = {
-        1: ("<h1>Security briefing</h1>", "High &amp; critical", "NSA News"),
+        1: ("<h1>Security briefing</h1>", "High &amp; critical", "Security incidents"),
         2: ("<h1>Screen 2</h1>", "HDMI 1", host),
     }
     for number, expected in screens.items():

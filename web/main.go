@@ -19,18 +19,38 @@ import (
 //go:embed briefing.html briefing.css briefing.js
 var briefAssets embed.FS
 
-//go:embed screen.html
-var screenHTML string
-
-//go:embed screen.css
-var screenCSS string
+//go:embed screen.html screen.css
+var screenAssets embed.FS
 
 var (
-	briefTemplate  = template.Must(template.ParseFS(briefAssets, "briefing.html"))
-	screenTemplate = template.Must(template.New("screen").Parse(screenHTML))
+	briefVersion  = assetVersion(briefAssets)
+	screenVersion = assetVersion(screenAssets)
+	briefTemplate = template.Must(template.New("briefing.html").Funcs(template.FuncMap{
+		"briefingVersion": func() string { return briefVersion },
+	}).ParseFS(briefAssets, "briefing.html"))
+	screenTemplate = template.Must(template.ParseFS(screenAssets, "screen.html"))
 	bootName       = regexp.MustCompile(`^(boot[.](img|sig)|system-[0-9a-f]{16}[.]squashfs)$`)
 	nonPublic      = regexp.MustCompile(`(?i)(^|/)([.]|private/|secrets/)|[.](key|pem|p12|pfx|der|crt|conf|env|bak|sql|log|img|sig|squashfs)$`)
 )
+
+// Unlike the response ETag, a screen's version depends only on its embedded
+// assets. New headlines and server restarts must not reload the kiosk.
+func assetVersion(assets fs.FS) string {
+	files, err := fs.ReadDir(assets, ".") // Sorted by name.
+	if err != nil {
+		panic(err)
+	}
+	hash := sha256.New()
+	for _, file := range files {
+		data, err := fs.ReadFile(assets, file.Name())
+		if err != nil {
+			panic(err)
+		}
+		fmt.Fprintf(hash, "%s:%d:", file.Name(), len(data))
+		hash.Write(data)
+	}
+	return fmt.Sprintf("%x", hash.Sum(nil))
+}
 
 type server struct {
 	site, boot     *os.Root
@@ -161,8 +181,7 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case "/screen/2/":
 		renderScreen(w, r, 2)
 	case "/screen/test.css":
-		w.Header().Set("Content-Type", "text/css; charset=utf-8")
-		http.ServeContent(w, r, "screen.css", time.Time{}, strings.NewReader(screenCSS))
+		http.ServeFileFS(w, r, screenAssets, "screen.css")
 	default:
 		http.NotFound(w, r)
 	}
@@ -170,9 +189,9 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 func renderScreen(w http.ResponseWriter, r *http.Request, number int) {
 	data := struct {
-		Number, HDMI int
-		Host, Path   string
-	}{number, number - 1, r.Host, r.URL.Path}
+		Number, HDMI        int
+		Host, Path, Version string
+	}{number, number - 1, r.Host, r.URL.Path, screenVersion}
 	var page bytes.Buffer
 	if err := screenTemplate.Execute(&page, data); err != nil {
 		log.Printf("render screen %d: %v", number, err)
