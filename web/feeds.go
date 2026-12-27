@@ -1,7 +1,6 @@
 package main
 
 import (
-	"compress/gzip"
 	"encoding/xml"
 	"errors"
 	"fmt"
@@ -27,22 +26,13 @@ type feedSource struct {
 }
 
 var sources = [...]feedSource{
-	{"latest", "Latest CVEs", "CVE Feed", "https://cvefeed.io/rssfeed/latest.xml"},
 	{"high", "High & critical", "CVE Feed", "https://cvefeed.io/rssfeed/severity/high.xml"},
-	{"nvd", "Recent vulnerabilities", "NVD · NIST", "https://nvd.nist.gov/feeds/xml/cve/misc/nvd-rss.xml"},
-	{"cisa", "Cybersecurity advisories", "CISA", "https://www.cisa.gov/cybersecurity-advisories/all.xml"},
 	{"nsa", "NSA News", "NSA", "https://www.nsa.gov/DesktopModules/ArticleCS/RSS.ashx?ContentType=1&Site=1282&max=20"},
 }
 
-const (
-	nvdRecent = "https://nvd.nist.gov/feeds/json/cve/2.0/nvdcve-2.0-recent.json.gz"
-	cisaIT    = "https://raw.githubusercontent.com/cisagov/CSAF/develop/csaf_files/IT/white/cisa-csaf-it-feed-tlp-white.json"
-	cisaOT    = "https://raw.githubusercontent.com/cisagov/CSAF/develop/csaf_files/OT/white/cisa-csaf-ot-feed-tlp-white.json"
-)
-
 var (
 	markup          = regexp.MustCompile(`<[^>]+>`)
-	bulletinID      = regexp.MustCompile(`^(CVE-[0-9]{4}-[0-9]{4,}|ICS[M]?[A-Z]-[0-9-]+|AA[0-9]{2}-[0-9]{3}[A-Z])\b`)
+	bulletinID      = regexp.MustCompile(`^CVE-[0-9]{4}-[0-9]{4,}\b`)
 	severityPattern = regexp.MustCompile(`(?i)Severity\s*:\s*(10(?:\.0)?|[0-9](?:\.[0-9])?)\s*\|\s*(LOW|MEDIUM|HIGH|CRITICAL)\b`)
 )
 
@@ -59,7 +49,7 @@ func publication(s string) time.Time {
 	return time.Time{}
 }
 
-// RSS 2.0 nests items inside channel. RSS 1.0 (NVD) uses RDF siblings and dc:date.
+// RSS 2.0 nests items inside channel. RSS 1.0 uses RDF siblings and dc:date.
 func parseRSS(r io.Reader) ([]briefItem, error) {
 	type entry struct {
 		Title       string `xml:"title"`
@@ -107,7 +97,6 @@ func parseRSS(r io.Reader) ([]briefItem, error) {
 type feedView struct {
 	feedSource
 	Items   []briefItem
-	Via     string
 	Updated time.Time
 	Failed  bool
 }
@@ -152,7 +141,7 @@ func (c *feedCache) snapshot(now time.Time) [len(sources)]feedView {
 
 func (c *feedCache) refresh(i int) {
 	source := sources[i]
-	items, via, err := c.load(source)
+	items, err := c.fetch(source.URL)
 	if err != nil {
 		log.Printf("Screen 1 %s unavailable: %v", source.Key, err)
 	} else {
@@ -167,36 +156,10 @@ func (c *feedCache) refresh(i int) {
 		c.views[i].Failed = true // Retain the last good edition.
 		return
 	}
-	c.views[i] = feedView{Items: items, Via: via, Updated: time.Now().UTC()}
-	if via != "" {
-		// Avoid repeatedly downloading large agency archives.
-		c.next[i] = c.views[i].Updated.Add(time.Hour)
-	}
+	c.views[i] = feedView{Items: items, Updated: time.Now().UTC()}
 }
 
-func (c *feedCache) load(source feedSource) ([]briefItem, string, error) {
-	items, err := c.fetch(source.URL, parseRSS)
-	if err == nil {
-		return items, "", nil
-	}
-	switch source.Key {
-	case "nvd":
-		log.Printf("NVD RSS: %v. Trying NVD recent JSON.", err)
-		items, err = c.fetch(nvdRecent, parseNVD)
-		return items, "JSON", err
-	case "cisa":
-		log.Printf("CISA RSS: %v. Trying CISA CSAF bulletins.", err)
-		it, itErr := c.fetch(cisaIT, parseCISA)
-		ot, otErr := c.fetch(cisaOT, parseCISA)
-		if itErr != nil && otErr != nil {
-			return nil, "", errors.Join(itErr, otErr)
-		}
-		return append(it, ot...), "CSAF", nil
-	}
-	return nil, "", err
-}
-
-func (c *feedCache) fetch(address string, parse func(io.Reader) ([]briefItem, error)) ([]briefItem, error) {
+func (c *feedCache) fetch(address string) ([]briefItem, error) {
 	req, err := http.NewRequest(http.MethodGet, address, nil)
 	if err != nil {
 		return nil, err
@@ -210,21 +173,9 @@ func (c *feedCache) fetch(address string, parse func(io.Reader) ([]briefItem, er
 	if res.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("HTTP %d", res.StatusCode)
 	}
-	var body io.Reader = res.Body
-	maxBytes := int64(4 << 20)
-	switch address {
-	case nvdRecent:
-		z, err := gzip.NewReader(io.LimitReader(body, 16<<20))
-		if err != nil {
-			return nil, err
-		}
-		defer z.Close()
-		body, maxBytes = z, 96<<20
-	case cisaIT, cisaOT:
-		maxBytes = 16 << 20
-	}
-	limited := &io.LimitedReader{R: body, N: maxBytes + 1}
-	items, err := parse(limited)
+	const maxBytes = 4 << 20
+	limited := &io.LimitedReader{R: res.Body, N: maxBytes + 1}
+	items, err := parseRSS(limited)
 	if limited.N == 0 {
 		return nil, errors.New("feed exceeds size limit")
 	}

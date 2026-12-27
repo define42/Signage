@@ -1,11 +1,10 @@
 package main
 
 import (
-	"bytes"
-	"compress/gzip"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -51,32 +50,22 @@ func (f feedTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	return &http.Response{StatusCode: code, Body: io.NopCloser(strings.NewReader(body)), Header: make(http.Header), Request: req}, nil
 }
 
-func TestFeedFallbacks(t *testing.T) {
-	var zip bytes.Buffer
-	w := gzip.NewWriter(&zip)
-	io.WriteString(w, `{"vulnerabilities":[{"cve":{"id":"CVE-2025-1234","published":"2025-03-08T05:30:00","descriptions":[{"lang":"en","value":"Notice"}]}}]}`)
-	if err := w.Close(); err != nil {
-		t.Fatal(err)
+func TestFeedRequests(t *testing.T) {
+	want := []string{
+		"https://cvefeed.io/rssfeed/severity/high.xml",
+		"https://www.nsa.gov/DesktopModules/ArticleCS/RSS.ashx?ContentType=1&Site=1282&max=20",
 	}
+	var got []string
 	c := newFeedCache()
 	c.client.Transport = feedTransport(func(req *http.Request) (int, string) {
-		switch req.URL.String() {
-		case nvdRecent:
-			return 200, zip.String()
-		case cisaIT:
-			return 200, `{"feed":{"entry":[{"id":"VA-1","title":"Sample advisory","published":"2025-03-08T00:00:00Z","content":{"src":"https://raw.githubusercontent.com/cisagov/CSAF/develop/test.json"}}]}}`
-		default:
-			return 404, ""
-		}
+		got = append(got, req.URL.String())
+		return http.StatusServiceUnavailable, "" // Failures must not trigger other downloads.
 	})
-	for _, tc := range []struct {
-		index      int
-		via, title string
-	}{{2, "JSON", "Notice"}, {3, "CSAF", "Sample advisory"}} {
-		items, via, err := c.load(sources[tc.index])
-		if err != nil || via != tc.via || len(items) != 1 || items[0].Title != tc.title {
-			t.Errorf("fallback: %+v, %s, %v", items, via, err)
-		}
+	for i := range sources {
+		c.refresh(i)
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("feed requests = %v, want %v", got, want)
 	}
 }
 

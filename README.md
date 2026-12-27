@@ -9,7 +9,7 @@ Boot a Raspberry Pi 4 or 5 Model B over Ethernet and show a different full-scree
 | Raspberry Pi 4 Model B | Signed `/pi4/boot.img` and `/pi4/boot.sig` over HTTP on port 80 | HTTPS on port 443 |
 | Raspberry Pi 5 Model B | Signed `/pi5/boot.img` and `/pi5/boot.sig` over HTTPS on port 443 | HTTPS on port 443 |
 
-![Screen 1 security briefing with CVE headlines, CISA advisories and NSA News](docs/security-briefing.png)
+![Screen 1 security briefing with high and critical CVEs and NSA News](docs/security-briefing.png)
 
 | Display | Pi connector | Default path | Short path |
 | --- | --- | --- | --- |
@@ -22,19 +22,16 @@ Each browser has its own profile. The supervisor hides the cursor, disables scre
 
 ## Screen 1 security briefing
 
-The four panels show three entries each, newest first. The strip below shows one NSA headline. Pages advance every 20 seconds. Use the arrows or pause button when viewing from a computer. Publication times are in UTC. Select a linked headline to open the source.
+Screen 1 shows up to eight high and critical CVEs per page, newest first. The strip below shows one NSA headline. Pages advance every 20 seconds. Use the arrows or pause button when viewing from a computer. Publication times are in UTC. Select a linked headline to open the source.
 
 | Section | Source |
 | --- | --- |
-| Latest CVEs | [CVE Feed latest](https://cvefeed.io/rssfeed/latest.xml) |
 | High & critical | [CVE Feed high and critical](https://cvefeed.io/rssfeed/severity/high.xml) |
-| Recent vulnerabilities | [NVD RSS](https://nvd.nist.gov/feeds/xml/cve/misc/nvd-rss.xml), with [NVD recent JSON](https://nvd.nist.gov/feeds/json/cve/2.0/nvdcve-2.0-recent.json.gz) as a fallback |
-| Cybersecurity advisories | [CISA RSS](https://www.cisa.gov/cybersecurity-advisories/all.xml), with [CISA CSAF](https://github.com/cisagov/CSAF) IT and operational technology advisories as a narrower fallback |
 | NSA News | [NSA News RSS](https://www.nsa.gov/DesktopModules/ArticleCS/RSS.ashx?ContentType=1&Site=1282&max=20), including general agency news and security statements |
 
-The server needs outbound HTTPS access to the publishers and `raw.githubusercontent.com` for the CISA fallback. All kiosks share one in-memory cache. While the page is open, Go checks RSS feeds every 10 minutes and the larger agency fallbacks hourly. The publisher label shows **JSON** or **CSAF** when a fallback is in use. A failed refresh retains the last successful headlines with a **Cached** label. If no data is available yet, the panel retries automatically.
+The server needs outbound HTTPS access to `cvefeed.io` and `www.nsa.gov`. All kiosks share one in-memory cache. While the page is open, Go checks both RSS feeds every 10 minutes. A failed refresh retains the last successful headlines with a **Cached** label. If no data is available yet, the panel retries automatically.
 
-The browser checks for updates once a minute and keeps the current page visible if the server goes offline. After replacing the old display test page, reload Screen 1 once or restart the kiosk. No EEPROM change is required.
+The browser checks for updates once a minute and keeps the current page visible if the server goes offline. When upgrading from the five-feed dashboard or the original test page, reload Screen 1 once or restart the kiosk to load the new layout. No EEPROM change is required.
 
 ## Deploy on a DigitalOcean Droplet
 

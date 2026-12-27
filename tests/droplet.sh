@@ -127,8 +127,7 @@ for path in /healthz /screen1 /screen2 /pi5/boot.img /pi4/other /pi4/system-0123
     [[ $(fetch -o /dev/null -w '%{http_code} %{redirect_url}' "http://signage.test$path") == "308 https://signage.test$path" ]]
 done
 fetch https://signage.test/screen1 -o briefing.html
-for heading in '<h1>Security briefing</h1>' 'Latest CVEs' 'High &amp; critical' \
-    'Recent vulnerabilities' 'Cybersecurity advisories' 'NSA News'; do
+for heading in '<h1>Security briefing</h1>' 'High &amp; critical' 'NSA News'; do
     grep -Fq "$heading" briefing.html
 done
 fetch https://signage.test/screen2 -o screen2.html

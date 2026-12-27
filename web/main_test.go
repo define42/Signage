@@ -34,8 +34,7 @@ func TestRenderedScreens(t *testing.T) {
 	s := testServer(t)
 	screens := map[int][]string{
 		1: {
-			"<h1>Security briefing</h1>", "Latest CVEs", "High &amp; critical",
-			"Recent vulnerabilities", "Cybersecurity advisories", "NSA News",
+			"<h1>Security briefing</h1>", "High &amp; critical", "NSA News",
 		},
 		2: {
 			"display.example.org:8080", "<h1>Screen 2</h1>", "HDMI 1",
@@ -50,6 +49,9 @@ func TestRenderedScreens(t *testing.T) {
 				t.Fatalf("GET %s: %d %v", path, w.Code, w.Header())
 			}
 			body := w.Body.String()
+			if number == 1 && strings.Count(body, "<section ") != 2 {
+				t.Errorf("GET %s expected only High & critical and NSA News", path)
+			}
 			if number == 2 && !strings.Contains(body, "<span>"+path+"</span>") {
 				t.Errorf("GET %s missing display test path", path)
 			}
