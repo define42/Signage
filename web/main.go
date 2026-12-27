@@ -215,8 +215,7 @@ func (s *server) renderScreen(w http.ResponseWriter, r *http.Request, number int
 			data.Mount = "none"
 		}
 	} else {
-		// The sandboxed map needs scripts and storage on its own origin.
-		w.Header().Set("Content-Security-Policy", "frame-src https://adsb.lol")
+		w.Header().Set("Content-Security-Policy", "default-src 'self'; frame-src 'none'; img-src 'self' data: https://tile.openstreetmap.org; connect-src 'self' https://api.adsbdb.com")
 	}
 	var page bytes.Buffer
 	if err := tmpl.Execute(&page, data); err != nil {

@@ -10,19 +10,32 @@
   <script defer src="/screen/briefing.js"></script>
 </head>
 <body>
-  <main class="flights">
+  <main class="flights" aria-label="Flights over Denmark">
+    <div id="map" aria-hidden="true"></div>
+    <div id="aircraft"></div>
     <template>
-      <iframe title="Live flights over Denmark"
-        data-url="https://adsb.lol/?lat=56.15&amp;lon=11.4&amp;kiosk&amp;hideSidebar&amp;altitudeChart=1&amp;enableLabels&amp;tempTrails=3600&amp;filterAltMin=1&amp;monochromeMarkers=ffcc00&amp;mapDim=0.28&amp;nowebgl"
-        sandbox="allow-scripts allow-same-origin" referrerpolicy="no-referrer"></iframe>
+      <div class="plane">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#jet"/></svg>
+        <div class="label">
+          <strong></strong>
+          <span class="route"></span>
+          <small></small>
+        </div>
+      </div>
     </template>
     <header>
       <svg viewBox="0 0 24 24" aria-hidden="true">
-        <path d="M12 2c1 0 1.5 1 1.5 2.5v4l8 5V16l-8-2.5v5L16 20v2l-4-1-4 1v-2l2.5-1.5v-5l-8 2.5v-2.5l8-5v-4C10.5 3 11 2 12 2Z"/>
+        <path id="jet" d="M12 2c1 0 1.5 1 1.5 2.5v4l8 5V16l-8-2.5v5L16 20v2l-4-1-4 1v-2l2.5-1.5v-5l-8 2.5v-2.5l8-5v-4C10.5 3 11 2 12 2Z"/>
       </svg>
       <h1>Denmark</h1>
       <time></time>
+      <span id="status">Connecting</span>
     </header>
+    <footer>
+      <a href="https://adsb.lol/">ADSB.lol</a> ·
+      <a href="https://www.adsbdb.com/">ADSBDB</a> ·
+      <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a>
+    </footer>
   </main>
 </body>
 </html>

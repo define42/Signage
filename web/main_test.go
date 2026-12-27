@@ -38,9 +38,8 @@ func TestRenderedScreens(t *testing.T) {
 			`href="/screen/briefing.css"`, `src="/screen/briefing.js"`,
 		},
 		2: {
-			`<iframe title="Live flights over Denmark"`, `data-url="https://adsb.lol/?lat=56.15&amp;lon=11.4`,
-			`&amp;tempTrails=3600&amp;`, `&amp;altitudeChart=1&amp;`, `&amp;monochromeMarkers=ffcc00&amp;`,
-			`sandbox="allow-scripts allow-same-origin"`, `referrerpolicy="no-referrer"`,
+			`aria-label="Flights over Denmark"`, `id="map"`, `id="aircraft"`,
+			`<span class="route"></span>`, `<small></small>`,
 			`href="/screen/screen.css"`, `src="/screen/briefing.js"`, `src="/screen/screen.js"`,
 		},
 	}
@@ -55,15 +54,8 @@ func TestRenderedScreens(t *testing.T) {
 			if number == 1 && strings.Contains(body, "adsb.lol") {
 				t.Errorf("GET %s included flights on the CVE screen", path)
 			}
-			if number == 2 && w.Header().Get("Content-Security-Policy") != "frame-src https://adsb.lol" {
-				t.Errorf("GET %s must restrict frames to the map provider", path)
-			}
-			if number == 2 && strings.Contains(body, "monochromeTracks") {
-				t.Errorf("GET %s overrides altitude-based trail colors", path)
-			}
-			// In kiosk mode, allTracks toggles off the temporary trails on startup.
-			if number == 2 && strings.Contains(body, "allTracks") {
-				t.Errorf("GET %s disables the rolling flight paths", path)
+			if number == 2 && (strings.Contains(body, "<iframe") || !strings.Contains(w.Header().Get("Content-Security-Policy"), "frame-src 'none'")) {
+				t.Errorf("GET %s must render aircraft without the external map frame", path)
 			}
 			if number == 2 && strings.Contains(body, "data-mount") {
 				t.Errorf("GET %s rotated screen 2", path)
@@ -125,7 +117,7 @@ func TestSiteOverrides(t *testing.T) {
 			t.Errorf("%s returned %q, want %q", path, got, want)
 		}
 	}
-	if !strings.Contains(request(s, "GET", "/screen2").Body.String(), "Live flights over Denmark") {
+	if !strings.Contains(request(s, "GET", "/screen2").Body.String(), "Flights over Denmark") {
 		t.Error("overriding screen one changed screen two")
 	}
 }
@@ -212,7 +204,7 @@ func TestAircraftEndpoint(t *testing.T) {
 	var calls int
 	s.aircraft.transport = feedTransport(func(r *http.Request) (int, string) {
 		calls++
-		return http.StatusOK, `{"ac":[{"hex":"A12345","lat":56,"lon":11,"seen_pos":1,"alt_baro":25000}]}`
+		return http.StatusOK, `{"ac":[{"hex":"A12345","flight":"SAS53  ","lat":56,"lon":11,"seen_pos":1,"alt_baro":25000,"gs":0,"track":0}]}`
 	})
 	const path = "/screen/aircraft.json"
 	request(s, http.MethodGet, "/screen2")
@@ -221,8 +213,10 @@ func TestAircraftEndpoint(t *testing.T) {
 		t.Fatal("page version checks and HEAD must not trigger aircraft lookups")
 	}
 	w := request(s, http.MethodGet, path)
+	const want = `[{"hex":"a12345","flight":"SAS53","lat":56,"lon":11,"track":0,"altitude":7620,"speed":0}]`
 	if w.Code != http.StatusOK || w.Header().Get("Cache-Control") != "no-store" ||
-		w.Header().Get("Content-Type") != "application/json" || strings.TrimSpace(w.Body.String()) != `["a12345"]` || calls != 1 {
+		w.Header().Get("Last-Modified") != s.aircraft.updated.UTC().Format(http.TimeFormat) ||
+		w.Header().Get("Content-Type") != "application/json" || strings.TrimSpace(w.Body.String()) != want || calls != 1 {
 		t.Fatalf("unexpected aircraft response: %d %v %q, lookups %d", w.Code, w.Header(), w.Body, calls)
 	}
 }

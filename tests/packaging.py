@@ -93,8 +93,7 @@ def check_web(port, releases, public):
     assert "Custom test page" in get("/custom/")
     screens = {
         1: ("<h1>CVE briefing</h1>", "/screen/briefing.css", "/screen/briefing.js"),
-        2: ('<iframe', 'title="Live flights over Denmark"',
-            'data-url="https://adsb.lol/?lat=56.15&amp;lon=11.4',
+        2: ('aria-label="Flights over Denmark"', 'id="map"', 'id="aircraft"',
             "/screen/screen.css", "/screen/briefing.js", "/screen/screen.js"),
     }
     for number, expected in screens.items():
@@ -107,7 +106,7 @@ def check_web(port, releases, public):
 
     write_page(public, "screen/1", "Override test page")
     assert "Override test page" in get("/screen/1/")
-    assert 'title="Live flights over Denmark"' in get("/screen/2/")
+    assert 'aria-label="Flights over Denmark"' in get("/screen/2/")
 
     for model, release in releases.items():
         image_size = (release / "boot.img").stat().st_size

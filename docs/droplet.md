@@ -15,7 +15,7 @@ Use a current Linux installation with Docker Engine and the Docker Compose v2 pl
 
 Allow inbound TCP 80 and 443 in the cloud firewall. Keep port 80 publicly reachable for certificate issuance and renewal. Limit SSH to your administrative network. For a new hostname, point the DNS A record directly at the Droplet. For an existing hostname, wait until step 3 to move DNS. Remove stale AAAA records or configure IPv6 correctly.
 
-Allow outbound HTTPS from the Droplet to `cvefeed.io` for Screen 1 and `api.adsb.lol` for Screen 2’s initial aircraft list. The Pi loads the [flight map and trails](../README.md#built-in-displays) directly from ADSB.lol.
+Allow outbound HTTPS from the Droplet to `cvefeed.io` for Screen 1 and `api.adsb.lol` for Screen 2’s aircraft positions. The Pi needs outbound HTTPS to `tile.openstreetmap.org` and `api.adsbdb.com` for the [map and airport codes](../README.md#built-in-displays).
 
 For an existing checkout, run `git fetch origin`, `git switch main` and `git pull --ff-only`. Keep your `.env` and compare it with the [template](../deploy/droplet.env.example). Use the following commands only for a new installation.
 
@@ -93,7 +93,7 @@ curl -I "http://$host/screen1"
 curl -fsS "https://$host/healthz"
 ```
 
-Expect four 200 responses with content lengths, then a 308 redirect to HTTPS and an `ok` health response. Over HTTPS, check the [two displays](../README.md#built-in-displays) at `/screen1` and `/screen2`. Check that the Pi can load the map and live aircraft directly from ADSB.lol. For an upright view of the CVEs on a laptop, open `/screen1?mount=none`. On each board follow the [Pi verification and EEPROM steps](pi-setup.md#docker-build-on-the-droplet). The full check verifies the signed image, the embedded OS URL and the downloaded OS digest.
+Expect four 200 responses with content lengths, then a 308 redirect to HTTPS and an `ok` health response. Over HTTPS, check the [two displays](../README.md#built-in-displays) at `/screen1` and `/screen2`. Check that the Pi displays the map, aircraft and flight labels. For an upright view of the CVEs on a laptop, open `/screen1?mount=none`. On each board follow the [Pi verification and EEPROM steps](pi-setup.md#docker-build-on-the-droplet). The full check verifies the signed image, the embedded OS URL and the downloaded OS digest.
 
 - **Pi 4** — If moving from a LAN relay, prepare its EEPROM again with the Droplet hostname and port 80. The signed boot image points to the HTTPS OS URL.
 - **Pi 5** — Recheck the root CA with `sudo ./check-server.sh --remote` on the setup card after migration and after certificate renewals. CertMagic requests a Let's Encrypt certificate and prefers a chain to ISRG Root X1. That preference is not guaranteed. If the chain no longer validates against the EEPROM root, verify the new root before updating the EEPROM. A hostname change also requires new EEPROM settings.

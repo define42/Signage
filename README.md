@@ -21,7 +21,7 @@ Each browser has its own profile. The supervisor hides the cursor, disables scre
 ## Built-in displays
 
 <a href="docs/security-briefing.png"><img src="docs/security-briefing.png" height="360" alt="Screen 1 showing 24 CVEs in portrait, grouped by severity"></a>
-<a href="docs/flights-denmark.png"><img src="docs/flights-denmark.png" height="360" alt="Screen 2 showing live flights over Denmark with trails colored by altitude"></a>
+<a href="docs/flights-denmark.png"><img src="docs/flights-denmark.png" height="360" alt="Screen 2 showing flights over Denmark with routes, altitude and speed"></a>
 
 **Screen 1** shows the 24 newest distinct High and Critical vulnerabilities from [CVE Feed](https://cvefeed.io/rssfeed/severity/high.xml) together, without scrolling. Critical entries come first, newest first within each severity. The counts reflect the entries on screen. Each row shows the CVE ID, severity, CVSS score, linked title and publication time in UTC. Titles can take up to three lines. Open the title for the full description.
 
@@ -29,15 +29,13 @@ Turn the first monitor **90° clockwise**, with its original top edge on the rig
 
 The Go server fetches CVEs from `cvefeed.io` over HTTPS every 10 minutes while Screen 1 is open. Kiosks share the last successful results in memory. **Cached** means the latest fetch failed and those results are still on screen.
 
-**Screen 2** shows the [ADSB.lol](https://adsb.lol/) live flight map full-screen in landscape. The view fits Denmark from Skagen to Gedser, including Bornholm and some surrounding airspace. Yellow aircraft show the direction of travel. Each trail segment is colored by altitude, with a scale in feet along the bottom. The clock shows UTC.
+**Screen 2** shows flights over Denmark, including Bornholm, on a full-screen landscape map. Yellow aircraft point in the direction of travel. Each label shows the callsign, departure and arrival airport codes when available, then altitude in metres and ground speed in km/t. A dash means the route or speed is unknown. Where labels would overlap, the aircraft remain visible without labels.
 
-When the map opens, it preloads available flight paths from the **previous 60 minutes**. To limit startup work on the Pi, the Go server selects up to 48 airborne aircraft nearest the center of the Denmark view. Other aircraft and new arrivals remain visible and build trails from live positions. Coverage depends on local receivers.
+The UTC clock runs continuously. **Positions** shows the time of the last successful lookup. The server fetches a snapshot about every three minutes while the map is open. Kiosks share the result to stay within the [ADSB.lol keyless limit](https://www.adsb.lol/docs/open-data/free-adsb-api). **Cached** means the latest lookup failed and the screen is showing the previous positions. Routes are matched by callsign and can be out of date.
 
-ADSB.lol can hide callsigns and routes when several aircraft are selected. For a labeled view without preloading, open [`/screen2?history=0`](http://localhost:8080/screen2?history=0).
+No login, subscription or API key is needed. Allow outbound HTTPS from the server to `api.adsb.lol` and from the Pi to `api.adsbdb.com` and `tile.openstreetmap.org`.
 
-No login, subscription or API key is needed. Allow outbound HTTPS from the server to `api.adsb.lol` and from the Pi to `adsb.lol`, `api.adsb.lol` and `tile.openstreetmap.org`. Kiosks share a cached aircraft list for four minutes. If the lookup fails or times out, the map opens with live trails. If the browser goes offline, the page reloads the map when it comes back online.
-
-Flight data and map display by [ADSB.lol](https://www.adsb.lol/docs/open-data/free-adsb-api). Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright). Both data sources use the [Open Database License](https://opendatacommons.org/licenses/odbl/1-0/).
+Flight data by [ADSB.lol](https://adsb.lol/), routes by [ADSBDB](https://www.adsbdb.com/) and map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright). ADSB.lol and OpenStreetMap data use the [Open Database License](https://opendatacommons.org/licenses/odbl/1-0/).
 
 ## Automatic display updates
 
