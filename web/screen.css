@@ -28,6 +28,7 @@ body { overflow: hidden }
   font-variant-numeric: tabular-nums;
   line-height: 1.15;
 }
+.label strong, .label .route { font-size: 1.5em }
 .route { display: block; min-height: 1lh; min-width: 6.5em }
 .route:empty::before { content: "—"; color: #b6c8d6 }
 .label small { display: block; font-size: .8em; color: #ffe599; margin-top: .15em }
