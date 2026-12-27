@@ -132,8 +132,9 @@ grep -Fq '/screen/briefing.css' briefing.html
 grep -Fq '/screen/briefing.js' briefing.html
 [[ $(<briefing.html) != *adsb.lol* ]]
 fetch https://signage.test/screen2 -o screen2.html
-grep -Fq 'aria-label="Flights over Denmark"' screen2.html
+grep -Fq 'aria-label="Flights and ships around Denmark"' screen2.html
 grep -Fq 'id="map"' screen2.html
+grep -Fq 'id="vessels"' screen2.html
 grep -Fq 'id="aircraft"' screen2.html
 grep -Fq '/screen/screen.css' screen2.html
 grep -Fq '/screen/briefing.js' screen2.html

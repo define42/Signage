@@ -3,15 +3,16 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Flights over Denmark · Screen 2</title>
+  <title>Flights and ships around Denmark · Screen 2</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="/screen/screen.css">
   <script defer src="/screen/screen.js"></script>
   <script defer src="/screen/briefing.js"></script>
 </head>
 <body>
-  <main class="flights" aria-label="Flights over Denmark">
+  <main class="flights" aria-label="Flights and ships around Denmark">
     <div id="map" aria-hidden="true"></div>
+    <div id="vessels" aria-hidden="true"></div>
     <div id="aircraft"></div>
     <template>
       <div class="plane">
@@ -29,19 +30,33 @@
       </svg>
       <h1>Denmark</h1>
       <time></time>
-      <span id="status">Connecting</span>
+      <div class="updates">
+        <span id="status">Flights connecting</span>
+        <span id="vessel-status">Ships connecting</span>
+      </div>
     </header>
-    <ul class="legend" aria-label="Estimated aircraft types">
-      <li data-role="passenger">Passenger</li>
-      <li data-role="cargo">Cargo</li>
-      <li data-role="military">Military</li>
-      <li data-role="private">Private / Business</li>
-      <li data-role="helicopter">Helicopter</li>
-      <li data-role="unknown">Unknown</li>
-    </ul>
+    <div class="legend">
+      <strong>Aircraft</strong>
+      <ul aria-label="Estimated aircraft types">
+        <li data-role="passenger">Passenger</li>
+        <li data-role="cargo">Cargo</li>
+        <li data-role="military">Military</li>
+        <li data-role="private">Private / Business</li>
+        <li data-role="helicopter">Helicopter</li>
+        <li data-role="unknown">Unknown</li>
+      </ul>
+      <strong>Ships</strong>
+      <ul aria-label="Vessel types">
+        {{range .VesselTypes}}<li><svg viewBox="-7 -7 14 14" aria-hidden="true"><path fill="{{.Color}}" d="M0 -7L4 6L0 4L-4 6Z"/></svg>{{.Name}}</li>
+        {{end}}
+      </ul>
+    </div>
     <footer>
       <a href="https://adsb.lol/">ADSB.lol</a> ·
       <a href="https://www.adsbdb.com/">ADSBDB</a> ·
+      <a href="https://openwaters.io/ais/">Open Waters AIS</a> ·
+      Data: <a href="https://www.aishub.net/">AISHub contributors</a> ·
+      <a href="https://openwaters.io/ais/faq/license/">AIS licenses</a> ·
       <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a>
     </footer>
   </main>

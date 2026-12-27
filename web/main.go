@@ -56,6 +56,7 @@ type server struct {
 	relay          *pi4Relay
 	feeds          *feedCache
 	aircraft       aircraftCache
+	vessels        vesselCache
 	mount          string
 }
 
@@ -92,6 +93,7 @@ func main() {
 		log.Fatal(err)
 	}
 	handler := &server{site: site, boot: boot, bootSignatures: signatures, feeds: newFeedCache(), mount: mount}
+	handler.vessels.token = os.Getenv("SIGNAGE_OPENWATERS_TOKEN")
 	if origin := os.Getenv("SIGNAGE_PI4_RELAY_ORIGIN"); origin != "" {
 		if len(signatures) != 0 {
 			log.Fatal("run the Pi 4 relay in a separate pages-only container on the LAN")
@@ -185,6 +187,12 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.renderScreen(w, r, 1)
 	case "/screen/2/":
 		s.renderScreen(w, r, 2)
+	case "/screen/vessels.svg":
+		if r.Method == http.MethodHead {
+			w.Header().Set("Content-Type", "image/svg+xml")
+			return
+		}
+		s.vessels.serve(w)
 	case "/screen/aircraft.json":
 		if r.Method == http.MethodHead {
 			w.Header().Set("Content-Type", "application/json")
@@ -204,6 +212,7 @@ func (s *server) renderScreen(w http.ResponseWriter, r *http.Request, number int
 	data := struct {
 		feedView
 		Version, Mount string
+		VesselTypes    []vesselType
 	}{Version: screenVersion}
 	tmpl := screenTemplate
 	if number == 1 {
@@ -215,7 +224,8 @@ func (s *server) renderScreen(w http.ResponseWriter, r *http.Request, number int
 			data.Mount = "none"
 		}
 	} else {
-		w.Header().Set("Content-Security-Policy", "default-src 'self'; frame-src 'none'; img-src 'self' data: https://tile.openstreetmap.org; connect-src 'self' https://api.adsbdb.com")
+		data.VesselTypes = vesselTypes
+		w.Header().Set("Content-Security-Policy", "default-src 'self'; frame-src 'none'; img-src 'self' data: blob: https://tile.openstreetmap.org; connect-src 'self' https://api.adsbdb.com")
 	}
 	var page bytes.Buffer
 	if err := tmpl.Execute(&page, data); err != nil {

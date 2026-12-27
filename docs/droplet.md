@@ -15,7 +15,7 @@ Use a current Linux installation with Docker Engine and the Docker Compose v2 pl
 
 Allow inbound TCP 80 and 443 in the cloud firewall. Keep port 80 publicly reachable for certificate issuance and renewal. Limit SSH to your administrative network. For a new hostname, point the DNS A record directly at the Droplet. For an existing hostname, wait until step 3 to move DNS. Remove stale AAAA records or configure IPv6 correctly.
 
-Allow outbound HTTPS from the Droplet to `cvefeed.io` for Screen 1 and `api.adsb.lol` for Screen 2’s aircraft positions. The Pi needs outbound HTTPS to `tile.openstreetmap.org` and `api.adsbdb.com` for the [map and airport codes](../README.md#built-in-displays).
+Allow outbound HTTPS from the Droplet to `cvefeed.io` for Screen 1 and to `api.adsb.lol` and `ais.openwaters.io` for Screen 2. The Pi needs outbound HTTPS to `tile.openstreetmap.org` and `api.adsbdb.com` for the [map and airport codes](../README.md#built-in-displays).
 
 For an existing checkout, run `git fetch origin`, `git switch main` and `git pull --ff-only`. Keep your `.env` and compare it with the [template](../deploy/droplet.env.example). Use the following commands only for a new installation.
 
@@ -33,6 +33,8 @@ SIGNAGE_ORIGIN=https://signage.example.org
 ```
 
 Use an HTTPS origin without a path, credentials or port number. If you previously set `SIGNAGE_PI4_BOOT_HOST` to this same host and `SIGNAGE_HTTP_PORT=80`, you can remove both lines without changing the EEPROM. Set any [custom page paths, HDMI outputs, time zone and NTP server](../README.md#configuration) before building.
+
+Personal use of the ship map works without a key. For a business display, arrange [Open Waters commercial access](https://openwaters.io/ais/pricing/) through a plan with area coverage or a qualifying receiver contribution. Set the optional `SIGNAGE_OPENWATERS_TOKEN` only in the Droplet’s `.env`. Keep it off the Pi setup cards.
 
 Mount Screen 1 clockwise with its original top edge on the right. Leave Screen 2 in landscape. The default `SIGNAGE_SCREEN_1_MOUNT=clockwise` also applies to existing installations. If you turn the first monitor the other way, set `SIGNAGE_SCREEN_1_MOUNT=counterclockwise` in the Droplet's `.env`. Use `none` to disable rotation. For a setting change alone, run `docker compose -f compose.droplet.yaml up -d --wait`. The Pi can keep running.
 
@@ -93,7 +95,7 @@ curl -I "http://$host/screen1"
 curl -fsS "https://$host/healthz"
 ```
 
-Expect four 200 responses with content lengths, then a 308 redirect to HTTPS and an `ok` health response. Over HTTPS, check the [two displays](../README.md#built-in-displays) at `/screen1` and `/screen2`. Check that the Pi displays the map, aircraft and flight labels. For an upright view of the CVEs on a laptop, open `/screen1?mount=none`. On each board follow the [Pi verification and EEPROM steps](pi-setup.md#docker-build-on-the-droplet). The full check verifies the signed image, the embedded OS URL and the downloaded OS digest.
+Expect four 200 responses with content lengths, then a 308 redirect to HTTPS and an `ok` health response. Over HTTPS, check the [two displays](../README.md#built-in-displays) at `/screen1` and `/screen2`. Check that Screen 2 shows aircraft with flight labels and unlabeled ship markers on the same map. For an upright view of the CVEs on a laptop, open `/screen1?mount=none`. On each board follow the [Pi verification and EEPROM steps](pi-setup.md#docker-build-on-the-droplet). The full check verifies the signed image, the embedded OS URL and the downloaded OS digest.
 
 - **Pi 4** — If moving from a LAN relay, prepare its EEPROM again with the Droplet hostname and port 80. The signed boot image points to the HTTPS OS URL.
 - **Pi 5** — Recheck the root CA with `sudo ./check-server.sh --remote` on the setup card after migration and after certificate renewals. CertMagic requests a Let's Encrypt certificate and prefers a chain to ISRG Root X1. That preference is not guaranteed. If the chain no longer validates against the EEPROM root, verify the new root before updating the EEPROM. A hostname change also requires new EEPROM settings.

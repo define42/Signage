@@ -12,7 +12,7 @@ Boot a Raspberry Pi 4 or 5 Model B over Ethernet and show a different full-scree
 | Display | Pi connector | Default path | Short path |
 | --- | --- | --- | --- |
 | 1 · Portrait CVEs | HDMI 0, nearest USB-C | `/screen/1/` | `/screen1` |
-| 2 · Denmark flight map | HDMI 1 | `/screen/2/` | `/screen2` |
+| 2 · Flights and ships around Denmark | HDMI 1 | `/screen/2/` | `/screen2` |
 
 Both paths for each screen return HTML directly. The Go binary embeds both pages, so rebuild the server after editing their source or [mount your own pages](#publish-content-with-compose).
 
@@ -21,7 +21,7 @@ Each browser has its own profile. The supervisor hides the cursor, disables scre
 ## Built-in displays
 
 <a href="docs/security-briefing.png"><img src="docs/security-briefing.png" height="360" alt="Screen 1 showing 24 CVEs in portrait, grouped by severity"></a>
-<a href="docs/flights-denmark.png"><img src="docs/flights-denmark.png" height="360" alt="Screen 2 showing flights over Denmark with routes, altitude and speed"></a>
+<a href="docs/flights-denmark.png"><img src="docs/flights-denmark.png" height="360" alt="Screen 2 showing aircraft with flight details and color-coded ships on one map of Denmark"></a>
 
 **Screen 1** shows the 24 newest distinct High and Critical vulnerabilities from [CVE Feed](https://cvefeed.io/rssfeed/severity/high.xml) together, without scrolling. Critical entries come first, newest first within each severity. The counts reflect the entries on screen. Each row shows the CVE ID, severity, CVSS score, linked title and publication time in UTC. Titles can take up to three lines. Open the title for the full description.
 
@@ -29,15 +29,25 @@ Turn the first monitor **90° clockwise**, with its original top edge on the rig
 
 The Go server fetches CVEs from `cvefeed.io` over HTTPS every 10 minutes while Screen 1 is open. Kiosks share the last successful results in memory. **Cached** means the latest fetch failed and those results are still on screen.
 
-**Screen 2** shows flights over Denmark, including Bornholm, on a full-screen landscape map. Aircraft icons point in the direction of travel. Larger aircraft have larger icons. The map uses the greater of length and wingspan for each model in the [FAA Aircraft Characteristics Database](https://www.faa.gov/airports/engineering/aircraft_char_database). It compresses the size differences for readability. If the model is missing, the map uses the ADS-B category or a standard icon size. One box beneath each aircraft shows its callsign and departure and arrival airport codes, with altitude in metres and ground speed in km/t in smaller text. A dash means the route or speed is unknown. In crowded areas, aircraft take turns showing their labels every 30 seconds. Labels that would cover an aircraft stay hidden.
+**Screen 2** shows aircraft and ships on one full-screen landscape map of Denmark, including Bornholm. The two feeds update independently, so an outage in one leaves the other running.
 
-The bottom-left legend shows estimated aircraft roles. **Yellow** indicates passenger, **orange** cargo, **red** military, **blue** private or business, **green** helicopter and **white** unknown. The military database flag and known military models take priority, followed by rotorcraft identification. The server estimates other roles from aircraft models and callsign prefixes. An operator can carry both passengers and freight, so colors cannot confirm what is on board.
+**Aircraft** point in the direction of travel. Larger aircraft have larger icons. The map uses the greater of length and wingspan for each model in the [FAA Aircraft Characteristics Database](https://www.faa.gov/airports/engineering/aircraft_char_database). It compresses the size differences for readability. If the model is missing, the map uses the ADS-B category or a standard icon size. One box beneath each aircraft shows its callsign and departure and arrival airport codes, with altitude in metres and ground speed in km/t in smaller text. A dash means the route or speed is unknown. In crowded areas, aircraft take turns showing their labels every 30 seconds. Labels that would cover an aircraft stay hidden.
 
-The UTC clock runs continuously. **Positions** shows the time of the last successful lookup. The server fetches a snapshot about every three minutes while the map is open. Kiosks share the result to stay within the [ADSB.lol keyless limit](https://www.adsb.lol/docs/open-data/free-adsb-api). **Cached** means the latest lookup failed and the screen is showing the previous positions. Routes are matched by callsign and can be out of date.
+The aircraft legend shows estimated roles. **Yellow** indicates passenger, **orange** cargo, **red** military, **blue** private or business, **green** helicopter and **white** unknown. The military database flag and known military models take priority, followed by rotorcraft identification. The server estimates other roles from aircraft models and callsign prefixes. An operator can carry both passengers and freight, so colors cannot confirm what is on board.
 
-No login, subscription or API key is needed. Allow outbound HTTPS from the server to `api.adsb.lol` and from the Pi to `api.adsbdb.com` and `tile.openstreetmap.org`.
+The UTC clock runs continuously. **Flights** and **Ships** show the UTC times of their last successful lookups. The server fetches an aircraft snapshot about every three minutes while the map is open. Kiosks share the result to stay within the [ADSB.lol keyless limit](https://www.adsb.lol/docs/open-data/free-adsb-api). **Flights cached** means the screen is showing the previous aircraft positions after a failed lookup. Routes are matched by callsign and can be out of date.
+
+**Ships** appear without text labels. Arrows point along the reported heading, falling back to course over ground. A dot means neither is available. Marker size increases with the square root of the reported length so small boats remain visible. Missing lengths use the sum of the distances from the antenna to the bow and stern when available, otherwise a 25 m reference size.
+
+The ship legend shows AIS vessel types. **Blue** indicates passenger ships, **green** cargo, **red** tankers, **orange** fishing vessels, **purple** pleasure craft and **white** other or unknown types.
+
+The server checks [Open Waters AIS](https://openwaters.io/ais/) every 30 seconds while the map is open. It draws reports from the last five minutes and sends only the marker image to browsers. **Ships cached** means the latest lookup failed and the previous image remains visible for up to five minutes. **Ships offline** means there is no recent image to show. Coverage varies by receiver and source. This display is for information only and is unsuitable for navigation.
+
+Allow outbound HTTPS from the server to `api.adsb.lol` and `ais.openwaters.io` and from the Pi to `api.adsbdb.com` and `tile.openstreetmap.org`. Personal use works without a key. Business displays need [Open Waters commercial access](https://openwaters.io/ais/pricing/) through a plan with area coverage or a qualifying receiver contribution.
 
 Flight data by [ADSB.lol](https://adsb.lol/), routes by [ADSBDB](https://www.adsbdb.com/) and map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright). ADSB.lol and OpenStreetMap data use the [Open Database License](https://opendatacommons.org/licenses/odbl/1-0/).
+
+The map uses data from [AISHub contributors](https://www.aishub.net/). It also contains information from the [Open Waters AIS volunteer database](https://openwaters.io/ais/), available under the [ODbL](https://opendatacommons.org/licenses/odbl/1-0/). See [source credits and licenses](https://openwaters.io/ais/faq/license/) for individual feeds.
 
 ## Automatic display updates
 
@@ -91,6 +101,7 @@ Use literal, unquoted `NAME=value` lines in `.env`. Copy the shared settings to 
 | `SIGNAGE_HTTP_PORT` | Optional HTTP port for Pi firmware. Defaults to 80 for a Pi 4 using the HTTPS origin’s hostname and 8080 for a LAN server or relay. |
 | `SIGNAGE_CONTENT_DIR` | Host directory for optional static page overrides. Defaults to the empty `./examples` directory. |
 | `SIGNAGE_SCREEN_1_MOUNT` | Physical rotation of Screen 1. Use `clockwise` (default), `counterclockwise` or `none`. This setting applies only to the web server. |
+| `SIGNAGE_OPENWATERS_TOKEN` | Optional Open Waters AIS token for Screen 2. Set only on the server and keep it off Pi setup cards. |
 | `SIGNAGE_PAGE_1`, `SIGNAGE_PAGE_2` | Paths under the same origin. Defaults are `/screen/1/` and `/screen/2/`. |
 | `SIGNAGE_OUTPUT_1`, `SIGNAGE_OUTPUT_2` | X11 output names. Defaults are `HDMI-1` and `HDMI-2`. |
 | `SIGNAGE_TIMEZONE` | Time zone of the kiosk OS, default `Etc/UTC`. |

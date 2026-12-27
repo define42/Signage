@@ -38,7 +38,8 @@ func TestRenderedScreens(t *testing.T) {
 			`href="/screen/briefing.css"`, `src="/screen/briefing.js"`,
 		},
 		2: {
-			`aria-label="Flights over Denmark"`, `id="map"`, `id="aircraft"`,
+			`aria-label="Flights and ships around Denmark"`, `id="map"`, `id="vessels"`, `id="aircraft"`,
+			`aria-label="Vessel types"`, `id="vessel-status"`, `Open Waters AIS`,
 			`class="legend"`, `data-role="passenger"`, `data-role="cargo"`, `data-role="military"`,
 			`data-role="private"`, `data-role="helicopter"`, `data-role="unknown"`,
 			`href="/screen/screen.css"`, `src="/screen/briefing.js"`, `src="/screen/screen.js"`,
@@ -59,6 +60,10 @@ func TestRenderedScreens(t *testing.T) {
 				t.Errorf("GET %s must render aircraft without the external map frame", path)
 			}
 			if number == 2 {
+				if strings.Count(body, `id="map"`) != 1 || strings.Count(body, `class="label"`) != 1 ||
+					!strings.Contains(w.Header().Get("Content-Security-Policy"), "blob:") {
+					t.Errorf("GET %s must share one map with labels only for aircraft", path)
+				}
 				_, after, _ := strings.Cut(body, `<div class="label">`)
 				label, _, _ := strings.Cut(after, "</div>")
 				for _, field := range []string{"<strong>", `class="route"`, "<small>"} {
@@ -127,7 +132,7 @@ func TestSiteOverrides(t *testing.T) {
 			t.Errorf("%s returned %q, want %q", path, got, want)
 		}
 	}
-	if !strings.Contains(request(s, "GET", "/screen2").Body.String(), "Flights over Denmark") {
+	if !strings.Contains(request(s, "GET", "/screen2").Body.String(), "Flights and ships around Denmark") {
 		t.Error("overriding screen one changed screen two")
 	}
 }
