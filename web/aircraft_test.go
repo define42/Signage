@@ -13,11 +13,38 @@ import (
 	"time"
 )
 
+func TestAircraftIconScale(t *testing.T) {
+	// Model dimensions take precedence over even a contradictory category.
+	previous := 0.0
+	for _, code := range []string{"C172", "AT76", " a320 ", "B738", "A359", "B77W", "A388"} {
+		scale := aircraftIconScale(code, "A5")
+		if scale < 0.65 || scale > 1.6 || scale <= previous {
+			t.Errorf("%s scale %v out of range or not larger than %v", code, scale, previous)
+		}
+		previous = scale
+	}
+	for _, tc := range []struct {
+		model, category string
+		want            float64
+	}{
+		{"A320", "A1", 1},
+		{"", "A2", 0.8},
+		{"ZZZZ", "a5", 1.4},
+		{"", "A7", 0.7},
+		{"ZZZZ", "A0", 1},
+		{"", "", 1},
+	} {
+		if got := aircraftIconScale(tc.model, tc.category); got != tc.want {
+			t.Errorf("scale for %q / %q = %v, want %v", tc.model, tc.category, got, tc.want)
+		}
+	}
+}
+
 func TestNearbyAircraft(t *testing.T) {
 	const sample = `{"ac":[
 		{"hex":"AA00B1","lat":56.15,"lon":15.4,"seen_pos":1,"alt_baro":25000},
-		{"hex":"000002","lat":57.15,"lon":11.4,"seen_pos":1,"alt_baro":800,"gs":0,"track":0},
-		{"hex":"aa00b1","flight":" SAS123  ","lat":56.15,"lon":12.8,"seen_pos":0,"alt_baro":25000,"gs":501.4,"track":183.2},
+		{"hex":"000002","category":"A1","lat":57.15,"lon":11.4,"seen_pos":1,"alt_baro":800,"gs":0,"track":0},
+		{"hex":"aa00b1","flight":" SAS123  ","t":"B748","category":"A5","lat":56.15,"lon":12.8,"seen_pos":0,"alt_baro":25000,"gs":501.4,"track":183.2},
 		{"hex":"aa00b1","lat":56.15,"lon":15.4,"seen_pos":1,"alt_baro":3500},
 		{"hex":"invalid","lat":56,"lon":11,"seen_pos":1,"alt_baro":3500},
 		{"hex":"~abc123","lat":56,"lon":11,"seen_pos":1,"alt_baro":300},
@@ -29,8 +56,8 @@ func TestNearbyAircraft(t *testing.T) {
 		{"hex":"cc0006","lat":54,"lon":11,"seen_pos":1,"alt_baro":3500}
 	]}`
 	want := []aircraft{
-		{Hex: "aa00b1", Flight: "SAS123", Lat: 56.15, Lon: 12.8, Track: new(183.2), Altitude: 7620, Speed: new(929)},
-		{Hex: "000002", Lat: 57.15, Lon: 11.4, Track: new(0.0), Altitude: 244, Speed: new(0)},
+		{IconScale: 1.5, Hex: "aa00b1", Flight: "SAS123", Lat: 56.15, Lon: 12.8, Track: new(183.2), Altitude: 7620, Speed: new(929)},
+		{IconScale: 0.65, Hex: "000002", Lat: 57.15, Lon: 11.4, Track: new(0.0), Altitude: 244, Speed: new(0)},
 	}
 	if got := nearbyAircraft([]byte(sample)); !reflect.DeepEqual(got, want) {
 		t.Fatalf("unexpected aircraft: %+v", got)
@@ -60,7 +87,7 @@ func TestSharedAircraftLookup(t *testing.T) {
 			w := httptest.NewRecorder()
 			c.serve(w)
 			if w.Code != http.StatusOK || w.Header().Get("Content-Type") != "application/json" ||
-				strings.TrimSpace(w.Body.String()) != `[{"hex":"abc123","lat":56,"lon":11,"altitude":914}]` {
+				strings.TrimSpace(w.Body.String()) != `[{"iconScale":1,"hex":"abc123","lat":56,"lon":11,"altitude":914}]` {
 				t.Errorf("unexpected response %v %q", w.Header(), w.Body)
 			}
 		})

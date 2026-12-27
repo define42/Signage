@@ -51,14 +51,17 @@ function drawAircraft() {
     const node = template.cloneNode(true);
     node.style.left = x + "px";
     node.style.top = y + "px";
-    node.querySelector("svg").style.transform = `rotate(${plane.track ?? 0}deg)`;
+    const icon = node.querySelector("svg");
+    // Only the SVG uses this scale. Its em-based offsets keep it centred.
+    icon.style.fontSize = `max(5px, ${plane.iconScale ?? 1}em)`;
+    icon.style.transform = `rotate(${plane.track ?? 0}deg)`;
     node.querySelector("strong").textContent = plane.flight || plane.hex.toUpperCase();
     const route = node.querySelector(".route");
     route.textContent = routes.get(plane.flight) || "";
     const speed = plane.speed ?? "—";
     node.querySelector("small").textContent = `${plane.altitude} m · ${speed} km/t`;
     aircraft.append(node);
-    markers.push({x, y, label: node.querySelector(".label"), route, flight: plane.flight});
+    markers.push({x, y, icon, label: node.querySelector(".label"), route, flight: plane.flight});
   }
   placeLabels();
   loadRoutes();
@@ -68,15 +71,15 @@ function drawAircraft() {
 function placeLabels() {
   if (!markers.length) return;
   const occupied = ["header", "footer"].map(s => document.querySelector(s).getBoundingClientRect());
-  const gap = aircraft.querySelector("svg").clientWidth / 2;
-  for (const {x, y} of markers) {
-    occupied.push({left: x - gap, right: x + gap, top: y - gap, bottom: y + gap});
-  }
-
   // Measure before moving any labels to avoid repeated layout on the Pi.
-  const sizes = markers.map(m => m.label.getBoundingClientRect());
+  const sizes = markers.map(({x, y, icon, label}) => {
+    const gap = icon.clientWidth / 2;
+    occupied.push({left: x - gap, right: x + gap, top: y - gap, bottom: y + gap});
+    const {width, height} = label.getBoundingClientRect();
+    return {width, height, gap};
+  });
   markers.forEach(({x, y, label}, i) => {
-    const {width, height} = sizes[i];
+    const {width, height, gap} = sizes[i];
     const top = y + gap, bottom = top + height;
     // Prefer a centred box. Slide it sideways if a neighbour blocks the centre.
     for (const fraction of [.5, .25, .75, .1, .9]) {

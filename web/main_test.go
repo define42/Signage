@@ -212,7 +212,7 @@ func TestAircraftEndpoint(t *testing.T) {
 	var calls int
 	s.aircraft.transport = feedTransport(func(r *http.Request) (int, string) {
 		calls++
-		return http.StatusOK, `{"ac":[{"hex":"A12345","flight":"SAS53  ","lat":56,"lon":11,"seen_pos":1,"alt_baro":25000,"gs":0,"track":0}]}`
+		return http.StatusOK, `{"ac":[{"hex":"A12345","flight":"SAS53  ","t":"C172","lat":56,"lon":11,"seen_pos":1,"alt_baro":25000,"gs":0,"track":0}]}`
 	})
 	const path = "/screen/aircraft.json"
 	request(s, http.MethodGet, "/screen2")
@@ -221,7 +221,7 @@ func TestAircraftEndpoint(t *testing.T) {
 		t.Fatal("page version checks and HEAD must not trigger aircraft lookups")
 	}
 	w := request(s, http.MethodGet, path)
-	const want = `[{"hex":"a12345","flight":"SAS53","lat":56,"lon":11,"track":0,"altitude":7620,"speed":0}]`
+	const want = `[{"iconScale":0.65,"hex":"a12345","flight":"SAS53","lat":56,"lon":11,"track":0,"altitude":7620,"speed":0}]`
 	if w.Code != http.StatusOK || w.Header().Get("Cache-Control") != "no-store" ||
 		w.Header().Get("Last-Modified") != s.aircraft.updated.UTC().Format(http.TimeFormat) ||
 		w.Header().Get("Content-Type") != "application/json" || strings.TrimSpace(w.Body.String()) != want || calls != 1 {

@@ -17,13 +17,14 @@ const aircraftURL = "https://api.adsb.lol/v2/point/56.15/11.4/250"
 var icaoID = regexp.MustCompile(`^[0-9a-fA-F]{6}$`)
 
 type aircraft struct {
-	Hex      string   `json:"hex"`
-	Flight   string   `json:"flight,omitempty"`
-	Lat      float64  `json:"lat"`
-	Lon      float64  `json:"lon"`
-	Track    *float64 `json:"track,omitempty"`
-	Altitude int      `json:"altitude"`        // metres
-	Speed    *int     `json:"speed,omitempty"` // km/t
+	IconScale float64  `json:"iconScale"`
+	Hex       string   `json:"hex"`
+	Flight    string   `json:"flight,omitempty"`
+	Lat       float64  `json:"lat"`
+	Lon       float64  `json:"lon"`
+	Track     *float64 `json:"track,omitempty"`
+	Altitude  int      `json:"altitude"`        // metres
+	Speed     *int     `json:"speed,omitempty"` // km/t
 }
 
 type aircraftCache struct {
@@ -95,12 +96,13 @@ func (c *aircraftCache) lookup() ([]aircraft, time.Time) {
 func nearbyAircraft(data []byte) []aircraft {
 	var response struct {
 		Aircraft []struct {
-			Hex, Flight string
-			Lat, Lon    float64
-			Track       *float64
-			Speed       *float64        `json:"gs"`
-			Seen        *float64        `json:"seen_pos"`
-			Altitude    json.RawMessage `json:"alt_baro"`
+			Hex, Flight, Category string
+			ICAOType              string `json:"t"`
+			Lat, Lon              float64
+			Track                 *float64
+			Speed                 *float64        `json:"gs"`
+			Seen                  *float64        `json:"seen_pos"`
+			Altitude              json.RawMessage `json:"alt_baro"`
 		} `json:"ac"`
 	}
 	if json.Unmarshal(data, &response) != nil || response.Aircraft == nil {
@@ -117,7 +119,8 @@ func nearbyAircraft(data []byte) []aircraft {
 			continue
 		}
 		plane := aircraft{
-			Hex: strings.ToLower(a.Hex), Flight: strings.TrimSpace(a.Flight),
+			IconScale: aircraftIconScale(a.ICAOType, a.Category),
+			Hex:       strings.ToLower(a.Hex), Flight: strings.TrimSpace(a.Flight),
 			Lat: a.Lat, Lon: a.Lon, Track: a.Track,
 			Altitude: int(math.Round(alt * 0.3048)),
 		}
