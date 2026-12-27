@@ -82,11 +82,11 @@ body { overflow: hidden }
 .route { display: block; min-height: 1lh; min-width: 6.5em }
 .route:empty::before { content: "—"; color: #b6c8d6 }
 .label small { display: block; font-size: .8em; color: #ffe599; margin-top: .15em }
-/* Passenger and cargo use the same colors as the AIS markers in vessels.go. */
+/* Match passenger, cargo and private aircraft to passenger, cargo and pleasure vessels in vessels.go. */
 [data-role="passenger"] { --aircraft-color: #fc0 }
 [data-role="cargo"] { --aircraft-color: #ff781f }
 [data-role="military"] { --aircraft-color: #ff4048 }
-[data-role="private"] { --aircraft-color: #409cff }
+[data-role="private"] { --aircraft-color: #cd88ff }
 [data-role="helicopter"] { --aircraft-color: #45e77a }
 [data-role="unknown"] { --aircraft-color: #fff }
 .legend {

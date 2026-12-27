@@ -12,7 +12,7 @@ import (
 
 func TestSharedTrafficColors(t *testing.T) {
 	css := request(testServer(t), "GET", "/screen/screen.css").Body.String()
-	for role, code := range map[string]int{"passenger": 60, "cargo": 70} {
+	for role, code := range map[string]int{"passenger": 60, "cargo": 70, "private": 37} {
 		color := vesselColor(code)
 		if !strings.Contains(css, fmt.Sprintf(`[data-role="%s"] { --aircraft-color: %s }`, role, color)) {
 			t.Errorf("%s aircraft should match the ship color %s", role, color)
