@@ -326,6 +326,7 @@ async function updateVessels() {
 const radar = document.querySelector("#radar");
 const radarStatus = document.querySelector("#radar-status");
 const radarOpacity = document.querySelector("#radar-opacity");
+const radarMaxAge = 30 * 60000;
 let radarTime = 0;
 let radarRequest;
 
@@ -377,7 +378,7 @@ async function updateRadar() {
     });
     if (response.status !== 304) {
       const observed = Date.parse(response.headers.get("Last-Modified"));
-      if (!response.ok || !observed || Date.now() - observed > 20 * 60000) throw new Error();
+      if (!response.ok || !observed || Date.now() - observed > radarMaxAge) throw new Error();
       url = URL.createObjectURL(await response.blob());
       const image = new Image();
       image.alt = "";
@@ -388,11 +389,11 @@ async function updateRadar() {
       radarTime = observed;
     }
     if (request.signal.aborted) return;
-    if (response.headers.get("X-Radar-Cached") || Date.now() - radarTime > 20 * 60000) throw new Error();
+    if (response.headers.get("X-Radar-Cached") || Date.now() - radarTime > radarMaxAge) throw new Error();
     radarStatus.textContent = new Date(radarTime).toISOString().slice(11, 16) + " UTC";
   } catch {
     if (request.signal.aborted) return;
-    if (Date.now() - radarTime > 20 * 60000) {
+    if (Date.now() - radarTime > radarMaxAge) {
       radar.replaceChildren();
       radarTime = 0;
     }

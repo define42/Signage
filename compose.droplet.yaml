@@ -32,6 +32,9 @@ services:
       - certmagic_data:/data
       - ${SIGNAGE_CONTENT_DIR:-./examples}:/srv/examples:ro
     read_only: true
+    # DMI radar decoding needs a short-lived, seekable HDF5 file.
+    tmpfs:
+      - /tmp:size=8m,mode=1777,noexec,nosuid,nodev
     restart: unless-stopped
 
 secrets:

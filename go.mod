@@ -2,7 +2,10 @@ module github.com/define42/Signage
 
 go 1.26.0
 
-require github.com/caddyserver/certmagic v0.25.6
+require (
+	github.com/caddyserver/certmagic v0.25.6
+	github.com/scigolib/hdf5 v0.15.0
+)
 
 require (
 	github.com/caddyserver/zerossl v0.1.6 // indirect

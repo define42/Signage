@@ -3,25 +3,17 @@ package main
 import (
 	"bytes"
 	"encoding/json"
-	"fmt"
-	"image"
-	"image/draw"
-	"image/png"
 	"io"
 	"net/http"
-	"regexp"
-	"strings"
 	"sync"
 	"time"
 )
 
 const (
-	radarIndex  = "https://tiles.yr.no/api/precipitation-observations/available.json"
-	radarMaxAge = 20 * time.Minute
+	radarAPI    = "https://opendataapi.dmi.dk/v1/radardata/"
+	radarIndex  = radarAPI + "collections/composite/items?scanType=fullRange&sortorder=datetime,DESC&limit=1"
+	radarMaxAge = 30 * time.Minute
 )
-
-// Accept only Yr's observation tiles, never an arbitrary URL from the index.
-var radarTemplate = regexp.MustCompile(`^https://tiles\.yr\.no/(api|met)/precipitation-observations/[a-zA-Z0-9-]+/([0-9]{12})/tiles/\{z\}/\{x\}/\{y\}\.png$`)
 
 type radarCache struct {
 	mu        sync.Mutex
@@ -44,8 +36,8 @@ func (c *radarCache) serve(w http.ResponseWriter, r *http.Request) {
 	http.ServeContent(w, r, "radar.png", observed, bytes.NewReader(data))
 }
 
-// Check the index at most once a minute across all kiosks. Only replace
-// the previous picture once all eight tiles of a newer scan are ready.
+// DMI alternates full-range and shorter Doppler scans. The full-range
+// composite is published every ten minutes, some time after the observation.
 func (c *radarCache) lookup() ([]byte, time.Time, bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -59,14 +51,20 @@ func (c *radarCache) lookup() ([]byte, time.Time, bool) {
 				return http.ErrUseLastResponse
 			},
 		}
-		frame, template := latestRadar(radarGet(client, radarIndex), now)
+		frame, created := latestRadar(radarGet(client, radarIndex, 64<<10), now)
 		c.cached = frame.Before(c.observed)
 		if frame.After(c.observed) {
-			picture := radarPicture(client, template)
+			data := radarGet(client, radarAPI+"download/"+radarFilename(frame), 4<<20)
+			picture := radarPicture(data, frame)
 			c.cached = picture == nil
 			if picture != nil {
 				c.picture, c.observed = picture, frame
 			}
+		}
+		// Share the image until the next publication is due. Retry a
+		// failed or delayed download on the next one-minute kiosk check.
+		if due := created.Add(10 * time.Minute); !c.cached && due.After(c.next) {
+			c.next = due
 		}
 	}
 	if time.Since(c.observed) > radarMaxAge {
@@ -75,7 +73,7 @@ func (c *radarCache) lookup() ([]byte, time.Time, bool) {
 	return c.picture, c.observed, c.cached
 }
 
-func radarGet(client *http.Client, url string) []byte {
+func radarGet(client *http.Client, url string, limit int64) []byte {
 	req, err := http.NewRequest(http.MethodGet, url, nil)
 	if err != nil {
 		return nil
@@ -89,84 +87,38 @@ func radarGet(client *http.Client, url string) []byte {
 	if res.StatusCode != http.StatusOK {
 		return nil
 	}
-	const limit = 512 << 10
 	data, err := io.ReadAll(io.LimitReader(res.Body, limit+1))
-	if err != nil || len(data) > limit {
+	if err != nil || int64(len(data)) > limit {
 		return nil
 	}
 	return data
 }
 
-func latestRadar(data []byte, now time.Time) (time.Time, string) {
-	var index struct {
-		Scheme string
-		Times  []struct {
-			Time  string
-			Tiles struct{ PNG string }
-		}
-	}
-	if json.Unmarshal(data, &index) != nil || index.Scheme != "xyz" {
-		return time.Time{}, ""
-	}
-	var latest time.Time
-	var template string
-	for _, frame := range index.Times {
-		t, err := time.Parse(time.RFC3339, frame.Time)
-		if err != nil || t.After(now) || now.Sub(t) > radarMaxAge || !t.After(latest) {
-			continue
-		}
-		if match := radarTemplate.FindStringSubmatch(frame.Tiles.PNG); match != nil && match[2] == t.UTC().Format("200601021504") {
-			latest, template = t, frame.Tiles.PNG
-		}
-	}
-	return latest, template
+// Construct the download path from the observation time. Never follow a
+// URL supplied by the index.
+func radarFilename(t time.Time) string {
+	return "dk.com." + t.UTC().Format("200601021504") + ".500_max.h5"
 }
 
-func radarPicture(client *http.Client, template string) []byte {
-	// Zoom 6, columns 32–35 and rows 19–20. See drawMap in screen.js.
-	const tile = 256
-	var tiles [8]image.Image
-	var wg sync.WaitGroup
-	for i := range tiles {
-		wg.Go(func() {
-			path := fmt.Sprintf("6/%d/%d", 32+i%4, 19+i/4)
-			url := strings.Replace(template, "{z}/{x}/{y}", path, 1)
-			data := radarGet(client, url)
-			cfg, err := png.DecodeConfig(bytes.NewReader(data))
-			if err != nil || cfg.Width != tile || cfg.Height != tile {
-				return
-			}
-			if img, err := png.Decode(bytes.NewReader(data)); err == nil {
-				tiles[i] = img
-			}
-		})
-	}
-	wg.Wait()
-	img := image.NewNRGBA(image.Rect(0, 0, 4*tile, 2*tile))
-	for i, src := range tiles {
-		if src == nil {
-			return nil
-		}
-		at := image.Pt(i%4*tile, i/4*tile)
-		draw.Draw(img, src.Bounds().Add(at), src, image.Point{}, draw.Src)
-	}
-	// Yr uses black for dry weather and white for missing coverage.
-	// Keep the six precipitation colors and hatch areas without a reading.
-	for y := range img.Rect.Dy() {
-		for x := range img.Rect.Dx() {
-			p := img.NRGBAAt(x, y)
-			if p.R == p.G && p.G == p.B {
-				p.A = 0
-				if p.R == 255 && (x+y)%8 == 0 {
-					p.R, p.G, p.B, p.A = 18, 30, 45, 80
-				}
-				img.SetNRGBA(x, y, p)
+func latestRadar(data []byte, now time.Time) (time.Time, time.Time) {
+	var index struct {
+		Features []struct {
+			ID, Collection string
+			Properties     struct {
+				ScanType          string
+				Datetime, Created time.Time
 			}
 		}
 	}
-	var buf bytes.Buffer
-	if png.Encode(&buf, img) != nil {
-		return nil
+	if json.Unmarshal(data, &index) != nil || len(index.Features) != 1 {
+		return time.Time{}, time.Time{}
 	}
-	return buf.Bytes()
+	item := index.Features[0]
+	p := item.Properties
+	if item.Collection != "composite" || p.ScanType != "fullRange" ||
+		item.ID != radarFilename(p.Datetime) || p.Datetime.After(now) ||
+		now.Sub(p.Datetime) > radarMaxAge || p.Created.After(now) {
+		return time.Time{}, time.Time{}
+	}
+	return p.Datetime.UTC(), p.Created
 }
