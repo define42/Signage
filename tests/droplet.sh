@@ -126,9 +126,13 @@ done
 for path in /healthz /screen1 /screen2 /pi5/boot.img /pi4/other /pi4/system-0123456789abcdef.squashfs; do
     [[ $(fetch -o /dev/null -w '%{http_code} %{redirect_url}' "http://signage.test$path") == "308 https://signage.test$path" ]]
 done
-for n in 1 2; do
-    fetch "https://signage.test/screen$n" | grep -Fq "<h1>Screen $n</h1>"
+fetch https://signage.test/screen1 -o briefing.html
+for heading in '<h1>Security briefing</h1>' 'Latest CVEs' 'High &amp; critical' \
+    'Recent vulnerabilities' 'Cybersecurity advisories' 'NSA News'; do
+    grep -Fq "$heading" briefing.html
 done
+fetch https://signage.test/screen2 -o screen2.html
+grep -Fq '<h1>Screen 2</h1>' screen2.html
 start_web
 [[ $(fingerprint) == "$leaf" ]]
 echo 'PASS: HTTP-01, certificate reuse, signed Pi 4 HTTP and Pi 5 HTTPS boot, shared OS, redirects and both screens.'

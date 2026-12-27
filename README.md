@@ -9,16 +9,32 @@ Boot a Raspberry Pi 4 or 5 Model B over Ethernet and show a different full-scree
 | Raspberry Pi 4 Model B | Signed `/pi4/boot.img` and `/pi4/boot.sig` over HTTP on port 80 | HTTPS on port 443 |
 | Raspberry Pi 5 Model B | Signed `/pi5/boot.img` and `/pi5/boot.sig` over HTTPS on port 443 | HTTPS on port 443 |
 
-![Two virtual HDMI displays showing the included viewport test cards](docs/displays.png)
+![Screen 1 security briefing with CVE headlines, CISA advisories and NSA News](docs/security-briefing.png)
 
 | Display | Pi connector | Default path | Short path |
 | --- | --- | --- | --- |
 | 1 | HDMI 0, nearest USB-C | `/screen/1/` | `/screen1` |
 | 2 | HDMI 1 | `/screen/2/` | `/screen2` |
 
-Both paths for each screen return HTML directly. Go renders the hostname, page path, screen number and HDMI label with [one HTML template](web/screen.html) and [shared CSS](web/screen.css). Only the live viewport measurement needs JavaScript. The template and stylesheet are embedded in the binary. Rebuild after editing them, or [mount your own pages](#publish-content-with-compose).
+Both paths for each screen return HTML directly. Screen 1 shows a security briefing. Screen 2 keeps the [HDMI test page](web/screen.html) with the hostname, path and viewport size. The Go binary embeds both pages, so rebuild after editing their source or [mount your own pages](#publish-content-with-compose).
 
 Each browser has its own profile. The supervisor hides the cursor, disables screen blanking, waits for each page independently and restarts a browser if it exits. Profiles reset at reboot. Use pages that work without interactive sign-in.
+
+## Screen 1 security briefing
+
+The four panels show three entries each, newest first. The strip below shows one NSA headline. Pages advance every 20 seconds. Use the arrows or pause button when viewing from a computer. Publication times are in UTC. Select a linked headline to open the source.
+
+| Section | Source |
+| --- | --- |
+| Latest CVEs | [CVE Feed latest](https://cvefeed.io/rssfeed/latest.xml) |
+| High & critical | [CVE Feed high and critical](https://cvefeed.io/rssfeed/severity/high.xml) |
+| Recent vulnerabilities | [NVD RSS](https://nvd.nist.gov/feeds/xml/cve/misc/nvd-rss.xml), with [NVD recent JSON](https://nvd.nist.gov/feeds/json/cve/2.0/nvdcve-2.0-recent.json.gz) as a fallback |
+| Cybersecurity advisories | [CISA RSS](https://www.cisa.gov/cybersecurity-advisories/all.xml), with [CISA CSAF](https://github.com/cisagov/CSAF) IT and operational technology advisories as a narrower fallback |
+| NSA News | [NSA News RSS](https://www.nsa.gov/DesktopModules/ArticleCS/RSS.ashx?ContentType=1&Site=1282&max=20), including general agency news and security statements |
+
+The server needs outbound HTTPS access to the publishers and `raw.githubusercontent.com` for the CISA fallback. All kiosks share one in-memory cache. While the page is open, Go checks RSS feeds every 10 minutes and the larger agency fallbacks hourly. The publisher label shows **JSON** or **CSAF** when a fallback is in use. A failed refresh retains the last successful headlines with a **Cached** label. If no data is available yet, the panel retries automatically.
+
+The browser checks for updates once a minute and keeps the current page visible if the server goes offline. After replacing the old display test page, reload Screen 1 once or restart the kiosk. No EEPROM change is required.
 
 ## Deploy on a DigitalOcean Droplet
 

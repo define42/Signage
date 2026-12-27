@@ -8,6 +8,9 @@ web/*
 web/*_test.go
 !web/screen.html
 !web/screen.css
+!web/briefing.html
+!web/briefing.css
+!web/briefing.js
 !web/fetch-release.sh
 !settings.sh
 !pack.sh

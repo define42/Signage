@@ -2,7 +2,7 @@ FROM golang:1.26-alpine AS builder
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
-COPY web/*.go web/screen.html web/screen.css ./web/
+COPY web/*.go web/*.html web/*.css web/briefing.js ./web/
 RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /signage ./web
 
 FROM curlimages/curl:8.18.0 AS release

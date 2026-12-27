@@ -90,10 +90,15 @@ def check_web(port, releases, public):
     get("/healthz")
     assert get("/screen/test.css").strip()
     assert "Custom test page" in get("/custom/")
-    for number in (1, 2):
+    screens = {
+        1: ("<h1>Security briefing</h1>", "Latest CVEs", "High &amp; critical",
+            "Recent vulnerabilities", "Cybersecurity advisories", "NSA News"),
+        2: ("<h1>Screen 2</h1>", "HDMI 1", host),
+    }
+    for number, expected in screens.items():
         for path in (f"/screen/{number}/", f"/screen{number}"):
             html = get(path)
-            for value in (f"Screen {number}", f"HDMI {number - 1}", host):
+            for value in expected:
                 assert value in html, (path, value)
 
     write_page(public, "screen/1", "Override test page")

@@ -32,19 +32,29 @@ func request(s *server, method, path string) *httptest.ResponseRecorder {
 
 func TestRenderedScreens(t *testing.T) {
 	s := testServer(t)
-	for _, number := range []int{1, 2} {
+	screens := map[int][]string{
+		1: {
+			"<h1>Security briefing</h1>", "Latest CVEs", "High &amp; critical",
+			"Recent vulnerabilities", "Cybersecurity advisories", "NSA News",
+		},
+		2: {
+			"display.example.org:8080", "<h1>Screen 2</h1>", "HDMI 1",
+			`href="/screen/test.css"`,
+		},
+	}
+	for number, expected := range screens {
 		for _, route := range []string{"/screen%d", "/screen%d/", "/screen/%d/", "/screen/%d", "/screen/%d/index.html"} {
 			path := fmt.Sprintf(route, number)
 			w := request(s, http.MethodGet, path)
 			if w.Code != http.StatusOK || !strings.HasPrefix(w.Header().Get("Content-Type"), "text/html") {
 				t.Fatalf("GET %s: %d %v", path, w.Code, w.Header())
 			}
-			for _, text := range []string{
-				"display.example.org:8080", fmt.Sprintf("<h1>Screen %d</h1>", number),
-				fmt.Sprintf("HDMI %d", number-1), "<span>" + path + "</span>",
-				`href="/screen/test.css"`,
-			} {
-				if !strings.Contains(w.Body.String(), text) {
+			body := w.Body.String()
+			if number == 2 && !strings.Contains(body, "<span>"+path+"</span>") {
+				t.Errorf("GET %s missing display test path", path)
+			}
+			for _, text := range expected {
+				if !strings.Contains(body, text) {
 					t.Errorf("GET %s missing %q", path, text)
 				}
 			}

@@ -2,7 +2,9 @@ package main
 
 import (
 	"bytes"
-	_ "embed"
+	"crypto/sha256"
+	"embed"
+	"fmt"
 	"html/template"
 	"io/fs"
 	"log"
@@ -14,6 +16,9 @@ import (
 	"time"
 )
 
+//go:embed briefing.html briefing.css briefing.js
+var briefAssets embed.FS
+
 //go:embed screen.html
 var screenHTML string
 
@@ -21,6 +26,7 @@ var screenHTML string
 var screenCSS string
 
 var (
+	briefTemplate  = template.Must(template.ParseFS(briefAssets, "briefing.html"))
 	screenTemplate = template.Must(template.New("screen").Parse(screenHTML))
 	bootName       = regexp.MustCompile(`^(boot[.](img|sig)|system-[0-9a-f]{16}[.]squashfs)$`)
 	nonPublic      = regexp.MustCompile(`(?i)(^|/)([.]|private/|secrets/)|[.](key|pem|p12|pfx|der|crt|conf|env|bak|sql|log|img|sig|squashfs)$`)
@@ -30,6 +36,7 @@ type server struct {
 	site, boot     *os.Root
 	bootSignatures map[string][]byte
 	relay          *pi4Relay
+	feeds          *feedCache
 }
 
 func main() {
@@ -47,7 +54,7 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	handler := &server{site: site, boot: boot, bootSignatures: signatures}
+	handler := &server{site: site, boot: boot, bootSignatures: signatures, feeds: newFeedCache()}
 	if origin := os.Getenv("SIGNAGE_PI4_RELAY_ORIGIN"); origin != "" {
 		if len(signatures) != 0 {
 			log.Fatal("run the Pi 4 relay in a separate pages-only container on the LAN")
@@ -138,7 +145,19 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case "/":
 		http.Redirect(w, r, "/screen/1/", http.StatusFound)
 	case "/screen/1/":
-		renderScreen(w, r, 1)
+		var page bytes.Buffer
+		if err := briefTemplate.Execute(&page, s.feeds.snapshot(time.Now())); err != nil {
+			log.Printf("render briefing: %v", err)
+			http.Error(w, "cannot render briefing", http.StatusInternalServerError)
+			return
+		}
+		// Browser revalidation saves resending all headlines between feed updates.
+		w.Header().Set("Cache-Control", "no-cache")
+		w.Header().Set("ETag", fmt.Sprintf(`"%x"`, sha256.Sum256(page.Bytes())))
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		http.ServeContent(w, r, "index.html", time.Time{}, bytes.NewReader(page.Bytes()))
+	case "/screen/briefing.css", "/screen/briefing.js":
+		http.ServeFileFS(w, r, briefAssets, path.Base(p))
 	case "/screen/2/":
 		renderScreen(w, r, 2)
 	case "/screen/test.css":

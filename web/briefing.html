@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Security briefing · Screen 1</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/screen/briefing.css">
+  <script defer src="/screen/briefing.js"></script>
+</head>
+<body>
+  <header>
+    <svg class="shield" viewBox="0 0 42 46" aria-hidden="true">
+      <path d="M21 2 39 9v12c0 11-9 19-18 23C12 40 3 32 3 21V9z"/>
+      <path d="M10 22h6l4-9 4 17 3-8h5"/>
+    </svg>
+    <h1>Security briefing</h1>
+    <div id="status">Connecting</div>
+    <div class="clock"><span id="date"></span><strong id="time"></strong><small>UTC</small></div>
+  </header>
+  <main>
+    {{range .}}
+    <section class="{{.Key}}" data-updated="{{if not .Updated.IsZero}}{{.Updated.Unix}}{{end}}" {{if .Failed}}data-stale{{end}}>
+      <div class="heading">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          {{if eq .Key "latest"}}
+          <path d="M4 4a16 16 0 0 1 16 16M4 11a9 9 0 0 1 9 9"/><circle cx="5" cy="19" r="1.5" fill="currentColor"/>
+          {{else if eq .Key "high"}}
+          <path d="M10.3 4a2 2 0 0 1 3.4 0l8 14a2 2 0 0 1-1.7 3H4a2 2 0 0 1-1.7-3Z M12 9v4.5 M12 17v.1"/>
+          {{else if eq .Key "nvd"}}
+          <ellipse cx="12" cy="5.5" rx="8.5" ry="3.5"/><path d="M3.5 5.5v13c0 4.7 17 4.7 17 0v-13 M3.5 12c0 4.7 17 4.7 17 0"/>
+          {{else if eq .Key "nsa"}}
+          <circle cx="12" cy="12" r="2" fill="currentColor"/><path d="M7.8 7.8a6 6 0 0 0 0 8.4m8.4 0a6 6 0 0 0 0-8.4M5 5a10 10 0 0 0 0 14m14 0a10 10 0 0 0 0-14"/>
+          {{else}}
+          <path d="M4 9h4l11-5v15L8 14H4a2 2 0 0 1-2-2v-1a2 2 0 0 1 2-2ZM8 9v5M5 14l2 7h3l-2-7M22 10v3"/>
+          {{end}}
+        </svg>
+        <h2>{{.Heading}}</h2>
+        {{if .Items}}<span class="cached">Cached</span>{{end}}
+        {{if ne .Key "nsa"}}<span class="publisher">{{.Publisher}}{{if .Via}} · {{.Via}}{{end}}</span>{{end}}
+      </div>
+      {{if .Items}}
+      <ol data-size="{{if eq .Key "nsa"}}1{{else}}3{{end}}">
+        {{range .Items}}
+        <li>
+          <div class="meta">
+            <b>{{if .ID}}{{.ID}}{{else}}Advisory{{end}}</b>
+            {{if .Severity}}<span class="level {{.Severity}}">{{.Severity}} <strong>{{.Score}}</strong></span>{{end}}
+            {{if not .Published.IsZero}}<time datetime="{{.Published.Format "2006-01-02T15:04:05Z07:00"}}">{{.Published.Format "02 Jan · 15:04"}}</time>{{end}}
+          </div>
+          <div class="title">{{if .URL}}<a href="{{.URL}}" target="_blank" rel="noopener noreferrer">{{.Title}}</a>{{else}}{{.Title}}{{end}}</div>
+        </li>
+        {{end}}
+      </ol>
+      {{else if .Failed}}
+      <p class="empty">Feed unavailable. Retrying automatically.</p>
+      {{else}}
+      <p class="empty loading">Loading {{.Publisher}}…</p>
+      {{end}}
+    </section>
+    {{end}}
+  </main>
+  <footer>
+    <div class="sync">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6v5h-5m5 0A8 8 0 0 0 5 8M4 18v-5h5m-5 0a8 8 0 0 0 15 3"/></svg>
+      <span id="updated">Checking sources</span>
+    </div>
+    <div class="pager" hidden>
+      <button id="back" type="button" aria-label="Previous page"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m12 5-5 5 5 5"/></svg></button>
+      <span id="page"></span>
+      <div id="steps"></div>
+      <button id="next" type="button" aria-label="Next page"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m8 5 5 5-5 5"/></svg></button>
+      <button id="pause" type="button" aria-label="Pause rotation">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7 5v10M13 5v10"/></svg>
+      </button>
+    </div>
+  </footer>
+</body>
+</html>
